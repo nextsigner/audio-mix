@@ -48,7 +48,7 @@ Item {
     readonly property bool grabando: motor !== null && motor.grabando
     readonly property bool hayPista: pistas.count > 0 && pistas.get(0).esPista
 
-    property string panel: ""           // "", "proyecto", "nuevo", "abrir", "audios", "ajustes"
+    property string panel: ""           // "", "proyecto", "nuevo", "abrir", "audios", "subir", "ajustes"
     property var pregunta: null         // {texto, boton, si}
     property string mezcla: ""          // última mezcla exportada
     property bool exportando: false
@@ -507,6 +507,67 @@ Item {
                 if (!ok) r.avisar("No se pudo bajar: " + error, true)
             })
     }
+
+    // ---------- Subir a la PC un audio de las descargas del celular ----------
+    readonly property string carpetaDescargas: String(u.getPath(3)).replace(/\/Documents$/, "") + "/Download"
+    property var descargas: []
+    property string subiendo: ""        // ruta del que se está subiendo
+    property string textoSubida: ""
+    function leerDescargas() {
+        let L = []
+        let x = u.getFileList(carpetaDescargas, ["*.mp3", "*.wav", "*.flac", "*.m4a", "*.aac", "*.ogg", "*.oga", "*.opus", "*.wma", "*.mp4", "*.webm", "*.amr", "*.3gp"])
+        for (let i = 0; i < x.length; i++) {
+            let ruta = String(x[i])
+            L.push({ ruta: ruta, nombre: ruta.slice(ruta.lastIndexOf("/") + 1) })
+        }
+        L.sort((a, b) => a.nombre.toLowerCase() < b.nombre.toLowerCase() ? -1 : 1)
+        descargas = L
+    }
+    function subirAudio(ruta) {
+        if (subiendo !== "") return
+        let original = ruta.slice(ruta.lastIndexOf("/") + 1)
+        let ext = /\.[^.]+$/.exec(original)[0].toLowerCase()
+        let nombre = (limpiarNombre(sinExtension(original)) || "audio") + ext
+        function fin(error, final) {
+            r.subiendo = ""
+            r.textoSubida = ""
+            if (error !== "") { r.avisar("No se pudo subir: " + error, true); return }
+            r.avisar("Subido a la PC: " + r.sinExtension(final))
+            r.leerCelular()
+            pAudios.pestana = 0
+            if (r.panel === "subir") r.panel = "audios"
+            r.pedirLista("/mix/audios", "audiosPc")
+        }
+        subiendo = ruta
+        textoSubida = "Conectando…"
+        // Si ya está en la PC, no se sube otra vez
+        pc.pedir("GET", "/mix/audios", null, function (ok, hay, error) {
+            if (!ok) { fin(error); return }
+            for (let a of hay || []) if (a.nombre === nombre && a.bytes === r.red.bytes(ruta)) { r.copiarSubido(ruta, nombre); fin("", nombre); return }
+            r.textoSubida = "Subiendo…"
+            pc.pedir("PUT", "/mix/audio/" + nombre, { subir: ruta, avance: p => r.textoSubida = "Subiendo " + Math.round(p * 100) + "%" },
+                function (ok, d, error) {
+                    if (!ok || !d) { fin(error || "la PC no respondió bien"); return }
+                    if (!d.convirtiendo) { r.copiarSubido(ruta, d.nombre); fin("", d.nombre); return }
+                    r.textoSubida = "Convirtiendo a mp3…"
+                    esperarConversion.seguir = function () {
+                        pc.pedir("GET", "/mix/conversion/" + d.nombre, null, function (ok, c, error) {
+                            if (!ok) fin(error)
+                            else if (c && c.estado === "convirtiendo") esperarConversion.restart()
+                            else if (c && c.estado === "listo") fin("", d.nombre)
+                            else fin(c ? c.estado : "la PC no respondió bien")
+                        })
+                    }
+                    esperarConversion.restart()
+                })
+        })
+    }
+    // Ya está en el celular: no hace falta bajarlo para usarlo
+    function copiarSubido(ruta, nombre) {
+        if (!u.fileExist(carpetaAudios + "/" + nombre)) u.cpFile(ruta, carpetaAudios + "/" + nombre)
+    }
+    Timer { id: esperarConversion; property var seguir: null; interval: 1500; onTriggered: seguir() }
+
     function abrirAudios() {
         panel = "audios"
         leerCelular()
@@ -515,6 +576,8 @@ Item {
     onPanelChanged: if (panel === "audios") {
         leerCelular()
         if (audiosPc.length === 0 && !pidiendo) pedirLista("/mix/audios", "audiosPc")
+    } else if (panel === "subir") {
+        leerDescargas()
     } else if (panel === "abrir") {
         proyectosCel = proyectosLocales()
         pedirLista("/mix/proyectos", "proyectosPc")
@@ -539,6 +602,7 @@ Item {
     // Atrás: cierra lo que esté abierto; al salir no se pierde nada
     function pedirSalir() {
         if (pregunta) pregunta = null
+        else if (panel === "subir") panel = "audios"
         else if (panel !== "") panel = ""
         else if (mezcla !== "") mezcla = ""
         else if (elegida !== 0) elegir(0)
@@ -977,12 +1041,43 @@ Item {
 
     // ================= Audios =================
     Pantalla {
+        visible: r.panel === "subir"
+        titulo: "Descargas del celular"
+        onVolver: r.panel = "audios"
+        modelo: r.descargas
+        textoVacio: "No hay audios en " + r.carpetaDescargas
+        fila: Rectangle {
+            id: fd
+            readonly property bool esta: r.subiendo === modelData.ruta
+            width: ListView.view ? ListView.view.width : 100
+            height: cd.height + r.m * 2
+            color: "black"; border.color: esta ? r.cAmarillo : "white"; border.width: esta ? 3 : 1; radius: r.m * 0.5
+            Column {
+                id: cd
+                x: r.m; y: r.m
+                width: parent.width - r.m * 2
+                spacing: r.m
+                Etiqueta { text: modelData.nombre; wrapMode: Text.Wrap }
+                Boton {
+                    width: parent.width
+                    propio: fd.esta
+                    enabled: r.subiendo === "" || fd.esta
+                    texto: fd.esta ? r.textoSubida : "⬆ Subir a la PC"
+                    descripcion: modelData.nombre
+                    onClick: r.subirAudio(modelData.ruta)
+                }
+            }
+        }
+    }
+    Pantalla {
         id: pAudios
+        botonArriba: pestana === 0 ? (r.subiendo !== "" ? r.textoSubida : "⬆ Subir uno de Descargas") : ""
+        onArriba: r.panel = "subir"
         visible: r.panel === "audios"
         titulo: "Audios"
         pestanas: ["En la PC", "En el celular"]
         textoVacio: pestana === 1 ? "No hay audios mp3, wav o flac en el celular."
-                    : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC. Se bajan con wsrungui."
+                    : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC."
         modelo: pestana === 0 ? r.audiosPc : r.audiosCel
         onPestanaChanged: if (visible) { r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
         fila: Rectangle {
@@ -1137,6 +1232,9 @@ Item {
         property int pestana: 0
         property var modelo: []
         property string textoVacio: ""
+        property string botonArriba: ""     // botón opcional sobre la lista
+        signal arriba()
+        signal volver()
         property alias fila: lv.delegate
         anchors.fill: parent
         z: 90
@@ -1158,7 +1256,7 @@ Item {
                     text: pn.titulo; color: "white"; font.pixelSize: r.f * 1.2; font.bold: true
                     elide: Text.ElideRight
                 }
-                Boton { id: bv; texto: "Volver"; onClick: r.panel = "" }
+                Boton { id: bv; texto: "Volver"; onClick: { r.panel = ""; pn.volver() } }
             }
             Row {
                 id: c2
@@ -1170,14 +1268,22 @@ Item {
                     Boton { width: (c2.width - r.m) / 2; texto: modelData; propio: pn.pestana === index; onClick: pn.pestana = index }
                 }
             }
-            Text {
-                id: c3
+            Item {
+                id: ca
                 anchors.top: c2.bottom
                 width: parent.width
-                height: visible ? implicitHeight + r.m : 0
+                height: pn.botonArriba !== "" ? ba.height + r.m : 0
+                visible: height > 0
+                Boton { id: ba; y: r.m; width: parent.width; propio: true; texto: pn.botonArriba; onClick: pn.arriba() }
+            }
+            Text {
+                id: c3
+                anchors.top: ca.bottom
+                width: parent.width
+                topPadding: r.m
+                height: visible ? contentHeight + r.m : 0
                 visible: r.aviso !== "" && r.avisoMalo
                 text: r.aviso; color: r.cRojo; font.pixelSize: r.f * 0.85; font.bold: true; wrapMode: Text.Wrap
-                verticalAlignment: Text.AlignBottom
             }
             ListView {
                 id: lv

@@ -88,7 +88,7 @@ Item {
                 }
                 if (estado > 0) vieja = true
                 if (--faltan === 0)
-                    s.cerrarIntento(vieja ? "La PC contesta, pero no es wsrun 1.2 o más nuevo" : "La PC no contesta")
+                    s.cerrarIntento(vieja ? "La PC contesta, pero no es wsrun 1.3 o más nuevo" : "La PC no contesta")
             }, null)
         }
     }

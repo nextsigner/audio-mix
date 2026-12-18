@@ -9,7 +9,7 @@ guardan en el celular y en la PC.
 - **Plugin** [runik-audio-record-plugin](https://github.com/nextsigner/runik-audio-record-plugin)
   **1.1.0** o más nuevo, compilado y subido. audio-mix lo descarga solo. Si Runik ya tenía abierta la
   versión anterior, hay que cerrarlo y volver a abrirlo.
-- **En la PC**, [wsrun](https://github.com/nextsigner/wsrun) **1.2** o más nuevo (se actualiza solo).
+- **En la PC**, [wsrun](https://github.com/nextsigner/wsrun) **1.3** o más nuevo (se actualiza solo).
   La clave y la IP se toman de wsrungui si ya estaban cargadas ahí; si no, se ponen en ☰ → Ajustes.
 
 ## Uso
@@ -17,6 +17,9 @@ guardan en el celular y en la PC.
 1. **☰ → Nuevo proyecto**, y un nombre.
 2. En **Audios** están los de la PC y los del celular. Los de la PC se bajan con **⬇ Bajar al celular**.
    Después, **Usar de pista** o **Poner de voz** (la voz queda donde está el marcador).
+   Para sumar a la PC un audio que está en las descargas del celular: **⬆ Subir uno de Descargas**. Queda en
+   la lista de la PC, listo para usar de pista. Si no es mp3, wav ni flac (por ejemplo m4a u opus), la PC
+   lo pasa a mp3.
 3. Mover el **marcador** tocando la regla o una pista, o con -5 s y +5 s.
 4. **● GRABAR**: suena la pista desde el marcador y se graba la voz. Con **■ PARAR**, la voz aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
