@@ -1,0 +1,1194 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtCore
+import unik.Unik 1.0
+
+// audio-mix: una pista fija arriba y voces grabadas abajo, como en Audacity.
+//
+// - El sonido y la grabación los hace el plugin runik-audio-record-plugin (tipo
+//   Multipista): todas las pistas salen de un solo mezclador y no se corren.
+// - Cada proyecto es una carpeta en Documents/audio-mix/proyectos/<nombre> con
+//   proyecto.json, la pista y las voces. Se guarda solo en el celular; el botón
+//   Guardar lo manda a la PC (wsrun, ver Servidor.qml).
+
+Item {
+    id: r
+    anchors.fill: parent
+
+    property real fs: 16
+    property real escala: 1.6           // subir o bajar para agrandar o achicar todo
+    readonly property real f: fs * escala
+    readonly property real m: f * 0.4
+    signal salirConfirmado()
+
+    readonly property color cAmarillo: "#ffe14d"
+    readonly property color cVerde: "#3ccf7a"
+    readonly property color cRojo: "#ff6b6b"
+
+    // ---------- Estado ----------
+    readonly property string nombrePlugin: "runik-audio-record-plugin"
+    property var motor: null            // Multipista
+    property var red: null              // Transferencia
+    property string avisoPlugin: "Cargando…"
+    property string aviso: ""
+    property bool avisoMalo: false
+
+    property string proyecto: ""        // nombre del proyecto abierto
+    property bool sinMandar: false      // hay cambios que no están en la PC
+    property bool mandando: false
+    property int elegida: 0             // pid de la voz elegida
+    property int indiceElegida: -1
+    property int paso: 50               // ms que se mueve una voz con cada toque
+    property int puntoInicio: 0         // donde empezó a sonar: ahí vuelve al terminar
+
+    property real pxMs: 0.03            // píxeles por milisegundo (zoom)
+    property real desde: 0              // ms en el borde izquierdo
+    readonly property int pos: motor ? motor.posicion : 0
+    readonly property bool sonando: motor !== null && motor.reproduciendo
+    readonly property bool grabando: motor !== null && motor.grabando
+    readonly property bool hayPista: pistas.count > 0 && pistas.get(0).esPista
+
+    property string panel: ""           // "", "proyecto", "nuevo", "abrir", "audios", "ajustes"
+    property var pregunta: null         // {texto, boton, si}
+    property string mezcla: ""          // última mezcla exportada
+    property bool exportando: false
+
+    ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida
+
+    Settings {
+        id: cfg
+        category: "runik-audio-mix"
+        property string servidor: ""
+        property string internet: ""
+        property string clave: ""
+        property string ultimo: ""
+        property int ajuste: 0
+    }
+    Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
+        id: cfgWsrun
+        category: "runik-wsrungui"
+        property string servidor: "ws://192.168.1.12:8765"
+        property string clave: ""
+    }
+    readonly property string claveEnUso: cfg.clave !== "" ? cfg.clave : cfgWsrun.clave
+    readonly property string servidorEnUso: cfg.servidor !== "" ? cfg.servidor : cfgWsrun.servidor
+
+    Unik { id: u }
+    Servidor {
+        id: pc
+        red: r.red
+        local: r.servidorEnUso
+        internet: cfg.internet
+        clave: r.claveEnUso
+    }
+
+    readonly property string raiz: String(u.getPath(3)) + "/audio-mix"
+    readonly property string carpetaAudios: raiz + "/audios"
+    function carpetaDe(nombre) { return raiz + "/proyectos/" + nombre }
+
+    // ---------- Avisos ----------
+    Timer { id: borrarAviso; interval: 8000; onTriggered: r.aviso = "" }
+    function avisar(t, malo) {
+        aviso = t
+        avisoMalo = malo === true
+        if (avisoMalo) console.log("audio-mix: " + t)
+        borrarAviso.restart()
+        if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(t)
+    }
+
+    // ---------- Plugin ----------
+    function cargarPlugin() {
+        if (typeof plugins === "undefined") {
+            avisoPlugin = "Esta versión de Runik no carga plugins. Hay que instalar la APK nueva."
+            return
+        }
+        if (plugins.cargar(nombrePlugin) && crearMotor()) return
+        // No está descargado, o es una versión sin mezclador
+        let vieja = plugins.cargado(nombrePlugin)
+        avisoPlugin = "Descargando el plugin de audio…"
+        plugins.instalado.connect(function (nombre, ok, error) {
+            if (nombre !== r.nombrePlugin || r.motor) return
+            if (!ok) r.avisoPlugin = "No se pudo cargar el plugin de audio: " + error
+            else if (vieja) r.avisoPlugin = "Se descargó el plugin de audio. Si en la PC ya está compilada la versión 1.1.0 o más nueva, cerrá Runik y volvé a abrirlo."
+            else if (!r.crearMotor()) r.avisoPlugin = "El plugin de audio es una versión vieja, sin mezclador. Hay que compilarlo en la PC (git pull y sh compilar.sh) y subirlo."
+        })
+        plugins.instalar(nombrePlugin)
+    }
+    function crearMotor() {
+        let a = null
+        try {
+            a = Qt.createQmlObject('import runik.AudioRecord; Multipista { }', r, 'motor')
+            red = Qt.createQmlObject('import runik.AudioRecord; Transferencia { }', r, 'red')
+        } catch (e) {
+            console.log("audio-mix: " + e)
+            if (a) a.destroy()
+            return false
+        }
+        a.ajuste = cfg.ajuste
+        motor = a
+        avisoPlugin = ""
+        if (cfg.ultimo !== "" && u.fileExist(carpetaDe(cfg.ultimo) + "/proyecto.json")) abrirProyecto(cfg.ultimo)
+        else panel = "nuevo"
+        return true
+    }
+    Connections {
+        target: r.motor
+        function onCargada(id, duracion) {
+            let i = r.indice(id)
+            if (i < 0) return
+            pistas.setProperty(i, "duracion", duracion)
+            pistas.setProperty(i, "leida", true)
+        }
+        function onNoCargada(id, error) {
+            let i = r.indice(id)
+            if (i < 0) return
+            pistas.setProperty(i, "duracion", -1)
+            r.avisar("No se pudo cargar " + pistas.get(i).titulo + ": " + error, true)
+        }
+        function onGrabada(id, archivo, inicio, duracion) {
+            let nombre = archivo.slice(archivo.lastIndexOf("/") + 1)
+            pistas.append({ pid: id, esPista: false, titulo: r.tituloVoz(), archivo: nombre, inicio: inicio,
+                            duracion: duracion, volumen: 1, callada: false, leida: true })
+            r.elegir(id)
+            r.cambio()
+            lista.positionViewAtEnd()
+            r.avisar("Voz guardada en " + r.mmss(inicio))
+        }
+        function onTerminada() { r.irA(r.puntoInicio) }
+        function onFallo(error) { r.avisar(error, true) }
+        function onPosicionChanged() { if (r.sonando) r.seguirMarcador() }
+        function onExportada(archivo, ok) {
+            r.exportando = false
+            if (!ok) { r.avisar("No se pudo exportar la mezcla", true); return }
+            r.mezcla = archivo
+            r.avisar("Mezcla guardada en " + archivo)
+        }
+    }
+    onSonandoChanged: if (typeof dispositivo !== "undefined") dispositivo.pantallaEncendida = sonando
+    Connections {       // Android silencia el micrófono de las apps que no se ven
+        target: Qt.application
+        function onStateChanged() {
+            if (Qt.application.state !== Qt.ApplicationSuspended) return
+            if (r.sonando) r.motor.detener()
+            r.guardarLocal()
+        }
+    }
+
+    // ---------- Pistas ----------
+    function indice(pid) {
+        for (let i = 0; i < pistas.count; i++) if (pistas.get(i).pid === pid) return i
+        return -1
+    }
+    function elegir(pid) {
+        elegida = pid
+        indiceElegida = indice(pid)
+    }
+    function tituloVoz() {
+        let n = 0
+        for (let i = 0; i < pistas.count; i++) {
+            let k = /^Voz (\d+)$/.exec(pistas.get(i).titulo)
+            if (k) n = Math.max(n, parseInt(k[1]))
+        }
+        return "Voz " + (n + 1)
+    }
+    function sinExtension(n) { return String(n).replace(/\.[^.]+$/, "") }
+    function limpiarNombre(n) {
+        return String(n).replace(/[\/\\:*?"<>|\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(0, 80).trim()
+    }
+    function ponerPista(p) {        // p: {esPista, titulo, archivo, inicio, volumen, callada}
+        let inicio = Math.round(Number(p.inicio) || 0)
+        let vol = p.volumen === undefined ? 1 : Number(p.volumen)
+        let id = motor.agregar(carpetaDe(proyecto) + "/" + p.archivo, inicio, vol)
+        if (p.callada) motor.silenciar(id, true)
+        let o = { pid: id, esPista: p.esPista === true, titulo: String(p.titulo || sinExtension(p.archivo)), archivo: String(p.archivo),
+                  inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false }
+        if (o.esPista) pistas.insert(0, o); else pistas.append(o)
+        return id
+    }
+    // Copia el audio a la carpeta del proyecto y lo agrega
+    function usarAudio(ruta, comoPista) {
+        if (proyecto === "") { panel = "nuevo"; return }
+        if (grabando) return
+        let original = ruta.slice(ruta.lastIndexOf("/") + 1)
+        let ext = (/\.[^.]+$/.exec(original) || [".mp3"])[0].toLowerCase()
+        let base = limpiarNombre(sinExtension(original)) || "audio"
+        let nombre = base + ext
+        for (let i = 2; u.fileExist(carpetaDe(proyecto) + "/" + nombre); i++) nombre = base + " " + i + ext
+        if (!u.cpFile(ruta, carpetaDe(proyecto) + "/" + nombre)) { avisar("No se pudo copiar el audio al proyecto", true); return }
+        motor.pausar()
+        if (comoPista && hayPista) {
+            motor.quitar(pistas.get(0).pid)
+            pistas.remove(0)
+        }
+        let id = ponerPista({ esPista: comoPista, titulo: sinExtension(original), archivo: nombre, inicio: comoPista ? 0 : pos })
+        elegir(comoPista ? 0 : id)
+        panel = ""
+        cambio()
+    }
+    function moverA(i, inicio) {
+        if (i < 0 || i >= pistas.count) return
+        let p = pistas.get(i)
+        if (p.esPista) return
+        inicio = Math.round(Math.max(inicio, 100 - Math.max(100, p.duracion)))
+        if (inicio === p.inicio) return
+        pistas.setProperty(i, "inicio", inicio)
+        motor.mover(p.pid, inicio)
+        cambio()
+    }
+    function cambiarVolumen(i, v) {
+        v = Math.round(Math.max(0, Math.min(4, v)) * 100) / 100
+        pistas.setProperty(i, "volumen", v)
+        motor.volumen(pistas.get(i).pid, v)
+        cambio()
+    }
+    function callar(i) {
+        let p = pistas.get(i)
+        motor.silenciar(p.pid, !p.callada)
+        pistas.setProperty(i, "callada", !p.callada)
+        cambio()
+    }
+    function borrarPista(i) {
+        let pid = pistas.get(i).pid
+        motor.quitar(pid)
+        pistas.remove(i)
+        elegir(elegida === pid ? 0 : elegida)
+        cambio()
+    }
+
+    // ---------- Marcador y reproducción ----------
+    function mmss(ms, decimas) {
+        let neg = ms < 0
+        ms = Math.abs(Math.round(ms))
+        let t = Math.floor(ms / 1000), sg = t % 60
+        return (neg ? "-" : "") + Math.floor(t / 60) + ":" + (sg < 10 ? "0" : "") + sg + (decimas ? "." + (decimas === 2 ? String(Math.floor(ms % 1000 / 10)).padStart(2, "0") : Math.floor(ms % 1000 / 100)) : "")
+    }
+    readonly property real anchoMs: zonaPistas.width / pxMs
+    function irA(ms) {
+        if (!motor || grabando) return
+        motor.ir(Math.max(0, Math.round(ms)))
+        if (sonando) puntoInicio = motor.posicion
+        seguirMarcador()
+    }
+    function seguirMarcador() {
+        let x = (pos - desde) * pxMs
+        if (x < 0 || x > zonaPistas.width * 0.92) desplazar(pos - anchoMs * 0.1)
+    }
+    function desplazar(ms) {
+        let fin = Math.max(motor ? motor.duracion : 0, pos)
+        desde = Math.max(0, Math.min(ms, Math.max(0, fin - anchoMs * 0.3)))
+    }
+    function zoom(k) {
+        let x = Math.max(0, Math.min(zonaPistas.width, (pos - desde) * pxMs))     // el marcador queda en su lugar
+        pxMs = Math.max(0.002, Math.min(2, pxMs * k))
+        desplazar(pos - x / pxMs)
+    }
+    function verTodo() {
+        if (!motor || motor.duracion <= 0) return
+        pxMs = Math.max(0.002, Math.min(2, zonaPistas.width * 0.95 / motor.duracion))
+        desde = 0
+    }
+    function tocar() {
+        if (sonando) { motor.pausar(); return }
+        if (pistas.count === 0) { panel = "audios"; return }
+        puntoInicio = pos >= motor.duracion ? 0 : pos
+        motor.reproducir()
+    }
+    function grabarODetener() {
+        if (grabando) { motor.detener(); return }
+        if (proyecto === "") { panel = "nuevo"; return }
+        elegir(0)
+        let d = new Date()
+        motor.grabar(carpetaDe(proyecto) + "/voz_" + Qt.formatDateTime(d, "yyyy-MM-dd_HH-mm-ss") + "_" + (d.getTime() % 1000) + ".wav")
+    }
+
+    // ---------- Proyecto en el celular ----------
+    function datosProyecto() {
+        let o = { app: "audio-mix", version: 1, nombre: proyecto, fecha: Date.now(), pista: null, voces: [] }
+        for (let i = 0; i < pistas.count; i++) {
+            let p = pistas.get(i)
+            let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada }
+            if (p.esPista) o.pista = d; else o.voces.push(d)
+        }
+        return o
+    }
+    Timer { id: guardarPronto; interval: 800; onTriggered: r.guardarLocal() }
+    function cambio() { sinMandar = true; guardarPronto.restart() }
+    function guardarLocal() {
+        guardarPronto.stop()
+        if (proyecto === "") return false
+        let o = datosProyecto()
+        o.sinMandar = sinMandar
+        if (u.setFile(carpetaDe(proyecto) + "/proyecto.json", JSON.stringify(o, null, 2))) return true
+        avisar("No se pudo guardar el proyecto en el celular", true)
+        return false
+    }
+    function vaciar() {
+        if (proyecto !== "") guardarLocal()
+        motor.limpiar()
+        pistas.clear()
+        elegir(0)
+        desde = 0
+        mezcla = ""
+    }
+    function nuevoProyecto(nombre) {
+        if (mandando) { avisar("Esperá a que termine de pasar el proyecto", true); return }
+        nombre = limpiarNombre(nombre)
+        if (nombre === "") { avisar("Falta el nombre del proyecto", true); return }
+        if (u.fileExist(carpetaDe(nombre) + "/proyecto.json")) { avisar("Ya hay un proyecto con ese nombre", true); return }
+        if (!u.folderExist(carpetaDe(nombre)) && !u.mkdir(carpetaDe(nombre))) { avisar("No se pudo crear la carpeta del proyecto", true); return }
+        vaciar()
+        proyecto = nombre
+        cfg.ultimo = nombre
+        sinMandar = true
+        guardarLocal()
+        panel = "audios"
+    }
+    function abrirProyecto(nombre) {
+        if (mandando) { avisar("Esperá a que termine de pasar el proyecto", true); return }
+        let o = null
+        try { o = JSON.parse(u.getFile(carpetaDe(nombre) + "/proyecto.json")) } catch (e) {}
+        if (!o || !Array.isArray(o.voces)) { avisar("No se pudo leer el proyecto " + nombre, true); return }
+        vaciar()
+        proyecto = nombre
+        cfg.ultimo = nombre
+        if (o.pista) ponerPista(Object.assign({}, o.pista, { esPista: true }))
+        for (let v of o.voces) ponerPista(Object.assign({}, v, { esPista: false }))
+        sinMandar = o.sinMandar !== false
+        panel = ""
+    }
+    function proyectosLocales() {
+        let L = []
+        for (let n of u.getFolderFileList(raiz + "/proyectos"))
+            if (n[0] !== "." && u.fileExist(carpetaDe(n) + "/proyecto.json")) L.push(n)
+        return L
+    }
+    function nombreLibre() {
+        for (let i = 1; ; i++) if (!u.fileExist(carpetaDe("Demo " + i) + "/proyecto.json")) return "Demo " + i
+    }
+
+    // ---------- Proyecto en la PC ----------
+    property string progreso: ""
+    function mandarProyecto() {
+        if (mandando || proyecto === "" || !guardarLocal()) return
+        let nombre = proyecto
+        let carpeta = carpetaDe(nombre)
+        let ruta = "/mix/proyecto/" + nombre
+        let o = datosProyecto()
+        let archivos = o.voces.map(v => v.archivo)
+        if (o.pista) archivos.unshift(o.pista.archivo)
+        // Se sube una copia del JSON: el de la carpeta puede cambiar mientras tanto
+        let copia = carpeta + "/.mandar.json"
+        if (!u.setFile(copia, JSON.stringify(o, null, 2))) { avisar("No se pudo preparar el proyecto", true); return }
+        mandando = true
+        sinMandar = false           // si se cambia algo mientras se manda, vuelve a ponerse
+        progreso = "Conectando con la PC…"
+        function fin(error) {
+            mandando = false
+            progreso = ""
+            u.deleteFile(copia)
+            if (error !== "") { if (r.proyecto === nombre) r.sinMandar = true; r.avisar("No se pudo guardar en la PC: " + error + ". Quedó guardado en el celular.", true) }
+            else r.avisar("Proyecto guardado en la PC")
+            if (r.proyecto === nombre) r.guardarLocal()
+        }
+        pc.pedir("GET", ruta, null, function (ok, hay, error) {
+            if (!ok) { fin(error); return }
+            let tam = {}
+            for (let a of hay || []) tam[a.nombre] = a.bytes
+            let faltan = archivos.filter(a => tam[a] === undefined || tam[a] !== r.red.bytes(carpeta + "/" + a))
+            let n = 0
+            function otro() {
+                if (n >= faltan.length) {           // el JSON va al final: nunca nombra algo que falta
+                    r.progreso = "Guardando en la PC…"
+                    pc.pedir("PUT", ruta + "/proyecto.json", { subir: copia }, (ok, d, error) => fin(ok ? "" : error))
+                    return
+                }
+                let a = faltan[n++]
+                let texto = "Mandando " + n + " de " + faltan.length
+                r.progreso = texto + "…"
+                pc.pedir("PUT", ruta + "/" + a, { subir: carpeta + "/" + a, avance: p => r.progreso = texto + ": " + Math.round(p * 100) + "%" },
+                    function (ok, d, error) { if (ok) otro(); else fin(error) })
+            }
+            otro()
+        })
+    }
+    function traerProyecto(nombre) {
+        if (mandando) return
+        mandando = true
+        progreso = "Bajando " + nombre + "…"
+        let carpeta = carpetaDe(nombre)
+        let ruta = "/mix/proyecto/" + nombre
+        let temporal = carpeta + "/.bajado.json"
+        function fin(error) {
+            r.mandando = false
+            r.progreso = ""
+            if (error !== "") { u.deleteFile(temporal); r.avisar("No se pudo bajar el proyecto: " + error, true) }
+        }
+        pc.pedir("GET", ruta, null, function (ok, hay, error) {
+            if (!ok) { fin(error); return }
+            let tam = {}
+            for (let a of hay || []) tam[a.nombre] = a.bytes
+            pc.pedir("GET", ruta + "/proyecto.json", { bajar: temporal }, function (ok, d, error) {
+                if (!ok) { fin(error); return }
+                let o = null
+                try { o = JSON.parse(u.getFile(temporal)) } catch (e) {}
+                if (!o || !Array.isArray(o.voces)) { fin("el proyecto está dañado"); return }
+                let archivos = o.voces.map(v => String(v.archivo))
+                if (o.pista) archivos.unshift(String(o.pista.archivo))
+                if (archivos.some(a => a.indexOf("/") >= 0 || a[0] === ".")) { fin("el proyecto está dañado"); return }
+                let faltan = archivos.filter(a => r.red.bytes(carpeta + "/" + a) !== tam[a])
+                let n = 0
+                function otro() {
+                    if (n >= faltan.length) {
+                        // Recién ahora se reemplaza lo que había en el celular
+                        if (r.proyecto === nombre) { r.motor.limpiar(); pistas.clear(); r.proyecto = "" }
+                        o.sinMandar = false
+                        u.setFile(carpeta + "/proyecto.json", JSON.stringify(o, null, 2))
+                        u.deleteFile(temporal)
+                        fin("")
+                        r.abrirProyecto(nombre)
+                        r.avisar("Proyecto bajado de la PC")
+                        return
+                    }
+                    let a = faltan[n++]
+                    let texto = "Bajando " + n + " de " + faltan.length
+                    r.progreso = texto + "…"
+                    pc.pedir("GET", ruta + "/" + a, { bajar: carpeta + "/" + a, avance: p => r.progreso = texto + ": " + Math.round(p * 100) + "%" },
+                        function (ok, d, error) { if (ok) otro(); else fin(error) })
+                }
+                otro()
+            })
+        })
+    }
+
+    // ---------- Listas de audios ----------
+    property var audiosPc: []
+    property var audiosCel: []
+    property var proyectosPc: []
+    property var proyectosCel: []
+    property bool pidiendo: false
+    property string errorLista: ""
+    property string bajandoAudio: ""
+    property real parteAudio: 0
+    function leerCelular() {
+        let doc = String(u.getPath(3))
+        let sd = doc.replace(/\/Documents$/, "")
+        let L = []
+        for (let c of [carpetaAudios, doc + "/wsrungui", doc + "/Grabaciones", sd + "/Music", sd + "/Download"]) {
+            let x = u.getFileList(c, ["*.mp3", "*.wav", "*.flac"])
+            for (let i = 0; i < x.length; i++) {
+                let ruta = String(x[i])
+                L.push({ ruta: ruta, nombre: ruta.slice(ruta.lastIndexOf("/") + 1), carpeta: c.slice(c.lastIndexOf("/") + 1) })
+            }
+        }
+        L.sort((a, b) => a.nombre.toLowerCase() < b.nombre.toLowerCase() ? -1 : 1)
+        audiosCel = L
+    }
+    function rutaBajado(nombre) {
+        for (let a of audiosCel) if (a.nombre === nombre && (a.carpeta === "audios" || a.carpeta === "wsrungui")) return a.ruta
+        return ""
+    }
+    function pedirLista(ruta, propiedad) {
+        pidiendo = true
+        errorLista = ""
+        pc.pedir("GET", ruta, null, function (ok, datos, error) {
+            r.pidiendo = false
+            if (ok) r[propiedad] = Array.isArray(datos) ? datos : []
+            else r.errorLista = error
+        })
+    }
+    function bajarAudio(nombre) {
+        if (bajandoAudio !== "") return
+        bajandoAudio = nombre
+        parteAudio = 0
+        pc.pedir("GET", "/mix/audio/" + nombre, { bajar: carpetaAudios + "/" + nombre, avance: p => r.parteAudio = p },
+            function (ok, d, error) {
+                r.bajandoAudio = ""
+                r.leerCelular()
+                if (!ok) r.avisar("No se pudo bajar: " + error, true)
+            })
+    }
+    function abrirAudios() {
+        panel = "audios"
+        leerCelular()
+        pedirLista("/mix/audios", "audiosPc")
+    }
+    onPanelChanged: if (panel === "audios") {
+        leerCelular()
+        if (audiosPc.length === 0 && !pidiendo) pedirLista("/mix/audios", "audiosPc")
+    } else if (panel === "abrir") {
+        proyectosCel = proyectosLocales()
+        pedirLista("/mix/proyectos", "proyectosPc")
+    } else if (panel === "nuevo") {
+        cNombre.text = nombreLibre()
+    } else if (panel === "ajustes") {
+        cLocal.text = servidorEnUso; cInternet.text = cfg.internet; cClave.text = claveEnUso; cAjuste.text = String(cfg.ajuste)
+    }
+
+    function exportar() {
+        panel = ""
+        if (!motor || motor.duracion <= 0) { avisar("Todavía no hay nada para exportar", true); return }
+        exportando = true
+        motor.exportar(raiz + "/mezclas/" + proyecto + ".wav")
+    }
+    function compartirMezcla() {
+        let ok = false
+        try { ok = AndroidShare.compartirArchivo(mezcla, "audio/wav", "Compartir la demo") } catch (e) {}
+        if (!ok) avisar("No se pudo compartir la mezcla", true)
+    }
+
+    // Atrás: cierra lo que esté abierto; al salir no se pierde nada
+    function pedirSalir() {
+        if (pregunta) pregunta = null
+        else if (panel !== "") panel = ""
+        else if (mezcla !== "") mezcla = ""
+        else if (elegida !== 0) elegir(0)
+        else {
+            if (grabando) motor.detener()
+            guardarLocal()
+            salirConfirmado()
+        }
+    }
+    function orientacion(o) {
+        if (typeof dispositivo !== "undefined" && typeof dispositivo.orientacion === "function") dispositivo.orientacion(o)
+    }
+    Component.onCompleted: { orientacion("vertical"); Qt.callLater(cargarPlugin) }
+    Component.onDestruction: if (motor) { if (grabando) motor.detener(); guardarLocal() }
+
+    // ================= Interfaz =================
+    Rectangle { anchors.fill: parent; color: "black" }
+
+    Item {
+        id: zona
+        anchors.fill: parent
+        anchors.topMargin: r.SafeArea.margins.top + r.m
+        anchors.bottomMargin: r.SafeArea.margins.bottom + r.m
+        anchors.leftMargin: r.SafeArea.margins.left + r.m
+        anchors.rightMargin: r.SafeArea.margins.right + r.m
+
+        // ----- Encabezado -----
+        Column {
+            id: cab
+            width: parent.width
+            spacing: r.m
+            Row {
+                width: parent.width
+                spacing: r.m
+                Boton { id: bMenu; texto: "☰"; descripcion: "Menú del proyecto"; enabled: r.motor !== null && !r.grabando; onClick: r.panel = "proyecto" }
+                Text {
+                    width: parent.width - bMenu.width - bGuardar.width - r.m * 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: r.proyecto !== "" ? r.proyecto : "audio-mix"
+                    color: "white"; font.pixelSize: r.f * 1.1; font.bold: true
+                    elide: Text.ElideRight
+                    Accessible.name: "Proyecto " + text
+                }
+                Boton {
+                    id: bGuardar
+                    texto: "Guardar"
+                    descripcion: r.sinMandar ? "Hay cambios sin mandar a la PC" : "Todo está guardado en la PC"
+                    propio: r.sinMandar
+                    enabled: r.proyecto !== "" && !r.mandando && !r.grabando
+                    onClick: r.mandarProyecto()
+                }
+            }
+            Text {
+                width: parent.width
+                visible: text !== ""
+                text: r.avisoPlugin !== "" ? r.avisoPlugin : r.progreso !== "" ? r.progreso
+                      : r.exportando ? "Exportando la mezcla…" : r.aviso !== "" ? r.aviso
+                      : r.motor && r.motor.cargando > 0 ? "Cargando audios…" : ""
+                color: r.progreso === "" && r.aviso !== "" && r.avisoMalo ? r.cRojo : r.cVerde
+                font.pixelSize: r.f * 0.85; font.bold: true
+                wrapMode: Text.Wrap
+            }
+            // Tiempo y zoom
+            Row {
+                width: parent.width
+                spacing: r.m
+                Text {
+                    width: parent.width - bMenos.width - bTodo.width - bMas.width - r.m * 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: r.mmss(r.pos, true)
+                    color: r.grabando ? r.cRojo : r.cAmarillo
+                    font.pixelSize: r.f * 2; font.bold: true
+                    Accessible.name: "Marcador en " + text + " de " + r.mmss(r.motor ? r.motor.duracion : 0)
+                }
+                Boton { id: bMenos; texto: "−"; descripcion: "Alejar"; onClick: r.zoom(0.5) }
+                Boton { id: bTodo; texto: "Todo"; descripcion: "Ver toda la canción"; onClick: r.verTodo() }
+                Boton { id: bMas; texto: "+"; descripcion: "Acercar"; onClick: r.zoom(2) }
+            }
+        }
+
+        // ----- Regla y pistas -----
+        Item {
+            id: zonaPistas
+            anchors.top: cab.bottom
+            anchors.topMargin: r.m
+            anchors.bottom: abajo.top
+            anchors.bottomMargin: r.m
+            width: parent.width
+            clip: true
+
+            Item {
+                id: regla
+                width: parent.width
+                height: r.f * 1.5
+                readonly property real cada: {       // ms entre marcas, para que entren los números
+                    let minimo = r.f * 4 / r.pxMs
+                    for (let c of [1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000, 300000]) if (c >= minimo) return c
+                    return 600000
+                }
+                Repeater {
+                    model: Math.ceil(regla.width / (regla.cada * r.pxMs)) + 1
+                    Item {
+                        readonly property real ms: (Math.floor(r.desde / regla.cada) + index) * regla.cada
+                        x: (ms - r.desde) * r.pxMs
+                        height: regla.height
+                        Rectangle { width: 2; height: parent.height; color: "white" }
+                        Text { x: r.m * 0.5; text: r.mmss(parent.ms); color: "white"; font.pixelSize: r.f * 0.8; font.bold: true; Accessible.ignored: true }
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: (e) => r.irA(r.desde + e.x / r.pxMs)
+                    onPositionChanged: (e) => r.irA(r.desde + Math.max(0, Math.min(width, e.x)) / r.pxMs)
+                }
+                Accessible.role: Accessible.Slider
+                Accessible.name: "Marcador " + r.mmss(r.pos)
+                Accessible.onIncreaseAction: r.irA(r.pos + 1000)
+                Accessible.onDecreaseAction: r.irA(r.pos - 1000)
+            }
+
+            ListView {
+                id: lista
+                anchors.top: regla.bottom
+                anchors.topMargin: r.m * 0.5
+                anchors.bottom: parent.bottom
+                width: parent.width
+                clip: true
+                spacing: r.m
+                boundsBehavior: Flickable.StopAtBounds
+                model: pistas
+                header: Item {           // sin pista todavía
+                    width: lista.width
+                    height: !r.hayPista && r.proyecto !== "" ? bPoner.height + r.m : 0
+                    visible: height > 0
+                    Boton { id: bPoner; width: parent.width; propio: true; texto: "Elegir la pista"; onClick: r.abrirAudios() }
+                }
+                delegate: Item {
+                    id: fila
+                    readonly property bool esElegida: pid === r.elegida
+                    width: lista.width
+                    height: titulos.height + carril.height
+                    Row {
+                        id: titulos
+                        width: parent.width
+                        height: r.f * 2
+                        spacing: r.m
+                        Text {
+                            width: parent.width - bCallar.width - r.m
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (esPista ? "PISTA: " : "") + titulo + (esPista ? "" : "  " + r.mmss(inicio, 2))
+                            color: fila.esElegida || esPista ? r.cAmarillo : "white"
+                            font.pixelSize: r.f * 0.9; font.bold: true
+                            elide: Text.ElideRight
+                            MouseArea { anchors.fill: parent; onClicked: if (!r.grabando) r.elegir(fila.esElegida ? 0 : pid) }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: text + (callada ? ", callada" : "") + ". Tocar para ajustarla"
+                            Accessible.onPressAction: if (!r.grabando) r.elegir(fila.esElegida ? 0 : pid)
+                        }
+                        Boton {
+                            id: bCallar
+                            height: parent.height
+                            texto: callada ? "Callada" : "Suena"
+                            rojo: callada
+                            descripcion: callada ? "Tocar para que suene" : "Tocar para callarla"
+                            onClick: r.callar(index)
+                        }
+                    }
+                    Rectangle {
+                        id: carril
+                        anchors.top: titulos.bottom
+                        width: parent.width
+                        height: r.f * 3.6
+                        color: "black"
+                        border.color: "#707070"; border.width: 1
+                        clip: true
+                        // El audio dentro del carril
+                        Rectangle {
+                            x: (inicio - r.desde) * r.pxMs
+                            width: Math.max(4, duracion * r.pxMs)
+                            height: parent.height
+                            visible: leida
+                            color: fila.esElegida ? "#3a3500" : (esPista ? "#202020" : "#10281a")
+                            border.color: fila.esElegida ? r.cAmarillo : "white"
+                            border.width: fila.esElegida ? 4 : 2
+                            radius: r.m * 0.4
+                        }
+                        Onda {
+                            anchors.fill: parent
+                            motor: r.motor
+                            pid: model.pid
+                            inicio: model.inicio
+                            duracion: model.duracion
+                            volumen: model.volumen
+                            desde: r.desde
+                            pxMs: r.pxMs
+                            color: callada ? "#808080" : fila.esElegida ? r.cAmarillo : esPista ? "white" : r.cVerde
+                        }
+                        Text {
+                            visible: !leida
+                            anchors.centerIn: parent
+                            text: duracion < 0 ? "No se pudo cargar" : "Cargando…"; color: "white"; font.pixelSize: r.f * 0.8; font.bold: true
+                        }
+                        // Tocar: mover el marcador. Arrastrar: la voz elegida se mueve; si no, se desplaza todo
+                        MouseArea {
+                            anchors.fill: parent
+                            property real x0: 0
+                            property real valor0: 0
+                            property bool mueve: false
+                            property bool arrastra: false
+                            onPressed: (e) => {
+                                x0 = e.x; arrastra = false
+                                let xa = (inicio - r.desde) * r.pxMs
+                                mueve = fila.esElegida && !esPista && !r.grabando && e.x >= xa - r.f && e.x <= xa + duracion * r.pxMs + r.f
+                                valor0 = mueve ? inicio : r.desde
+                            }
+                            onPositionChanged: (e) => {
+                                if (!arrastra && Math.abs(e.x - x0) < r.f * 0.5) return
+                                if (!arrastra) { arrastra = true; preventStealing = true; x0 = e.x }
+                                let d = (e.x - x0) / r.pxMs
+                                if (mueve) r.moverA(index, valor0 + d)
+                                else if (!r.sonando) r.desplazar(valor0 - d)
+                            }
+                            onReleased: (e) => { if (!arrastra) r.irA(r.desde + e.x / r.pxMs); preventStealing = false }
+                            onCanceled: preventStealing = false
+                        }
+                    }
+                }
+                footer: Item {           // lo que se está grabando
+                    width: lista.width
+                    height: r.grabando ? r.f * 6 : 0
+                    visible: r.grabando
+                    onHeightChanged: if (height > 0) Qt.callLater(lista.positionViewAtEnd)
+                    Text {
+                        id: tGraba
+                        y: r.m
+                        text: "● GRABANDO desde " + r.mmss(fondoGraba.inicio)
+                        color: r.cRojo; font.pixelSize: r.f * 0.9; font.bold: true
+                    }
+                    Rectangle {
+                        id: fondoGraba
+                        property int inicio: 0
+                        Connections { target: r; function onGrabandoChanged() { if (r.grabando) fondoGraba.inicio = r.pos } }
+                        anchors.top: tGraba.bottom
+                        anchors.topMargin: r.m * 0.5
+                        width: parent.width
+                        height: r.f * 2.5
+                        color: "black"; border.color: "#707070"; clip: true
+                        Rectangle {
+                            x: (parent.inicio - r.desde) * r.pxMs
+                            width: Math.max(2, (r.pos - parent.inicio) * r.pxMs)
+                            height: parent.height
+                            color: "#501010"; border.color: r.cRojo; border.width: 2
+                        }
+                        Rectangle {        // volumen del micrófono
+                            anchors.bottom: parent.bottom
+                            height: parent.height * 0.3
+                            width: parent.width * Math.sqrt(r.motor ? r.motor.nivel : 0)
+                            color: r.motor && r.motor.nivel > 0.95 ? r.cRojo : r.cVerde
+                        }
+                    }
+                }
+            }
+
+            // Marcador de posición
+            Rectangle {
+                x: (r.pos - r.desde) * r.pxMs - width / 2
+                width: Math.max(3, r.f * 0.15)
+                height: parent.height
+                color: r.grabando ? r.cRojo : r.cAmarillo
+                visible: r.motor !== null && x > -width && x < parent.width
+            }
+        }
+
+        // ----- Abajo: ajuste de la voz elegida y controles -----
+        Column {
+            id: abajo
+            anchors.bottom: parent.bottom
+            width: parent.width
+            spacing: r.m
+
+            Rectangle {
+                id: ajusteVoz
+                readonly property var p: r.indiceElegida >= 0 && r.indiceElegida < pistas.count ? pistas.get(r.indiceElegida) : null
+                visible: p !== null && !r.grabando
+                width: parent.width
+                height: colVoz.height + r.m * 2
+                color: "black"; border.color: r.cAmarillo; border.width: 2; radius: r.m * 0.6
+                Column {
+                    id: colVoz
+                    x: r.m; y: r.m
+                    width: parent.width - r.m * 2
+                    spacing: r.m
+                    Row {
+                        visible: ajusteVoz.p !== null && !ajusteVoz.p.esPista
+                        width: parent.width
+                        spacing: r.m
+                        readonly property real b: (width - bPaso.width - r.m * 2) / 2
+                        Boton {
+                            width: parent.b; texto: "◀ Antes"
+                            descripcion: "Adelantar la voz " + r.paso + " milisegundos"
+                            onClick: r.moverA(r.indiceElegida, ajusteVoz.p.inicio - r.paso)
+                        }
+                        Boton {
+                            id: bPaso
+                            width: r.f * 5
+                            texto: r.paso < 1000 ? r.paso + " ms" : r.paso / 1000 + " s"
+                            descripcion: "Cuánto se mueve con cada toque"
+                            onClick: { let L = [10, 50, 100, 500, 1000]; r.paso = L[(L.indexOf(r.paso) + 1) % L.length] }
+                        }
+                        Boton {
+                            width: parent.b; texto: "Después ▶"
+                            descripcion: "Retrasar la voz " + r.paso + " milisegundos"
+                            onClick: r.moverA(r.indiceElegida, ajusteVoz.p.inicio + r.paso)
+                        }
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: r.m
+                        Boton { id: bVolM; texto: "−"; descripcion: "Bajar el volumen"; onClick: r.cambiarVolumen(r.indiceElegida, ajusteVoz.p.volumen - 0.1) }
+                        Text {
+                            width: parent.width - bVolM.width - bVolP.width - bQuitar.width - r.m * 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "Vol. " + Math.round((ajusteVoz.p ? ajusteVoz.p.volumen : 1) * 100) + "%"
+                            color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
+                        }
+                        Boton { id: bVolP; texto: "+"; descripcion: "Subir el volumen"; onClick: r.cambiarVolumen(r.indiceElegida, ajusteVoz.p.volumen + 0.1) }
+                        Boton {
+                            id: bQuitar
+                            texto: "Borrar"; rojo: true
+                            onClick: {
+                                let i = r.indiceElegida
+                                r.pregunta = { texto: "¿Sacar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Sacar", si: () => r.borrarPista(i) }
+                            }
+                        }
+                    }
+                }
+            }
+            Row {
+                width: parent.width
+                spacing: r.m
+                readonly property real b: (width - r.m * 3) / 4
+                enabled: r.motor !== null && !r.grabando
+                Boton { width: parent.b; texto: "⏮"; descripcion: "Ir al principio"; onClick: r.irA(0) }
+                Boton { width: parent.b; texto: "-5 s"; descripcion: "Atrás 5 segundos"; onClick: r.irA(r.pos - 5000) }
+                Boton { width: parent.b; texto: "+5 s"; descripcion: "Adelante 5 segundos"; onClick: r.irA(Math.min(r.pos + 5000, r.motor.duracion)) }
+                Boton { width: parent.b; texto: "Audios"; descripcion: "Audios de la PC y del celular"; onClick: r.abrirAudios() }
+            }
+            Row {
+                width: parent.width
+                spacing: r.m
+                enabled: r.motor !== null
+                Boton {
+                    width: (parent.width - r.m) * 0.4; height: r.f * 3.2
+                    texto: r.sonando ? "⏸" : "▶"; tam: 1.6
+                    descripcion: r.sonando ? "Pausa" : "Reproducir"
+                    enabled: !r.grabando
+                    onClick: r.tocar()
+                }
+                Boton {
+                    width: (parent.width - r.m) * 0.6; height: r.f * 3.2
+                    texto: r.grabando ? "■ PARAR" : "● GRABAR"; tam: 1.2; rojo: true
+                    descripcion: r.grabando ? "Terminar la voz" : "Grabar una voz desde " + r.mmss(r.pos)
+                    onClick: r.grabarODetener()
+                }
+            }
+        }
+    }
+
+    // ================= Menú del proyecto =================
+    Panel {
+        visible: r.panel === "proyecto"
+        Column {
+            width: parent.width
+            spacing: r.m
+            Boton { width: parent.width; texto: "Nuevo proyecto"; onClick: r.panel = "nuevo" }
+            Boton { width: parent.width; texto: "Abrir proyecto"; onClick: r.panel = "abrir" }
+            Boton { width: parent.width; texto: "Audios"; onClick: r.abrirAudios() }
+            Boton { width: parent.width; texto: "Exportar la demo"; descripcion: "Guarda la mezcla de todas las pistas"; enabled: !r.exportando; onClick: r.exportar() }
+            Boton { width: parent.width; texto: "Ajustes"; onClick: r.panel = "ajustes" }
+            Boton { width: parent.width; texto: "Cerrar"; onClick: r.panel = "" }
+        }
+    }
+    Panel {
+        visible: r.panel === "nuevo"
+        Column {
+            width: parent.width
+            spacing: r.m
+            Etiqueta { text: "Nombre del proyecto nuevo" }
+            Campo { id: cNombre; inputMethodHints: Qt.ImhNone; Accessible.name: "Nombre del proyecto"; onAccepted: r.nuevoProyecto(text) }
+            Etiqueta { visible: r.aviso !== "" && r.avisoMalo; text: r.aviso; color: r.cRojo }
+            Boton { width: parent.width; propio: true; texto: "Crear"; onClick: r.nuevoProyecto(cNombre.text) }
+            Boton { width: parent.width; texto: "Abrir uno que ya existe"; onClick: r.panel = "abrir" }
+            Boton { width: parent.width; texto: "Cancelar"; onClick: r.panel = "" }
+        }
+    }
+    Panel {
+        visible: r.mezcla !== "" && r.panel === ""
+        Column {
+            width: parent.width
+            spacing: r.m
+            Etiqueta { text: "La demo se guardó en el celular:" }
+            Etiqueta { text: r.mezcla; color: r.cAmarillo }
+            Boton { width: parent.width; propio: true; texto: "Compartir"; onClick: r.compartirMezcla() }
+            Boton { width: parent.width; texto: "Cerrar"; onClick: r.mezcla = "" }
+        }
+    }
+    Panel {
+        visible: r.panel === "ajustes"
+        Column {
+            width: parent.width
+            spacing: r.m
+            Etiqueta { text: "IP de la PC (en casa)" }
+            Campo { id: cLocal; placeholderText: "192.168.1.12"; Accessible.name: "IP de la PC" }
+            Etiqueta { text: "Dirección de ngrok (desde internet)" }
+            Campo { id: cInternet; placeholderText: "https://….ngrok-free.dev"; Accessible.name: "Dirección de ngrok" }
+            Etiqueta { text: "Clave de wsrun" }
+            Campo { id: cClave; Accessible.name: "Clave de wsrun" }
+            Etiqueta { text: "Adelantar siempre las voces nuevas (ms). Solo si quedan atrasadas, por ejemplo con auriculares Bluetooth." }
+            Campo { id: cAjuste; inputMethodHints: Qt.ImhFormattedNumbersOnly; Accessible.name: "Milisegundos que se adelantan las voces nuevas" }
+            Boton {
+                width: parent.width; propio: true; texto: "Guardar"
+                onClick: {
+                    cfg.servidor = cLocal.text.trim(); cfg.internet = cInternet.text.trim(); cfg.clave = cClave.text.trim()
+                    cfg.ajuste = Math.max(-2000, Math.min(2000, parseInt(cAjuste.text) || 0))
+                    if (r.motor) r.motor.ajuste = cfg.ajuste
+                    r.panel = ""
+                    pc.conectado = false
+                    pc.conectar(ok => r.avisar(ok ? "Conectado a " + pc.pc + (pc.porInternet ? " por internet" : "") : pc.error, !ok))
+                }
+            }
+            Boton { width: parent.width; texto: "Cancelar"; onClick: r.panel = "" }
+        }
+    }
+
+    // ================= Audios =================
+    Pantalla {
+        id: pAudios
+        visible: r.panel === "audios"
+        titulo: "Audios"
+        pestanas: ["En la PC", "En el celular"]
+        textoVacio: pestana === 1 ? "No hay audios mp3, wav o flac en el celular."
+                    : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC. Se bajan con wsrungui."
+        modelo: pestana === 0 ? r.audiosPc : r.audiosCel
+        onPestanaChanged: if (visible) { r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
+        fila: Rectangle {
+            id: fa
+            readonly property string ruta: pAudios.pestana === 1 ? (modelData.ruta || "") : (r.audiosCel, r.rutaBajado(modelData.nombre))
+            readonly property bool bajando: pAudios.pestana === 0 && r.bajandoAudio === modelData.nombre
+            width: ListView.view ? ListView.view.width : 100
+            height: cf.height + r.m * 2
+            color: "black"; border.color: "white"; border.width: 1; radius: r.m * 0.5
+            Column {
+                id: cf
+                x: r.m; y: r.m
+                width: parent.width - r.m * 2
+                spacing: r.m
+                Etiqueta { text: r.sinExtension(modelData.nombre); wrapMode: Text.Wrap }
+                Row {
+                    visible: fa.ruta !== ""
+                    width: parent.width
+                    spacing: r.m
+                    Boton { width: (parent.width - r.m) / 2; propio: true; texto: "Usar de pista"; descripcion: r.sinExtension(modelData.nombre); onClick: r.usarComoPista(fa.ruta) }
+                    Boton { width: (parent.width - r.m) / 2; texto: "Poner de voz"; descripcion: "En " + r.mmss(r.pos) + ": " + r.sinExtension(modelData.nombre); onClick: r.usarAudio(fa.ruta, false) }
+                }
+                Boton {
+                    visible: fa.ruta === ""
+                    width: parent.width
+                    enabled: r.bajandoAudio === ""
+                    texto: fa.bajando ? "Bajando " + Math.round(r.parteAudio * 100) + "%" : "⬇ Bajar al celular"
+                    descripcion: r.sinExtension(modelData.nombre)
+                    onClick: r.bajarAudio(modelData.nombre)
+                }
+            }
+        }
+    }
+    function usarComoPista(ruta) {
+        if (!hayPista) { usarAudio(ruta, true); return }
+        pregunta = { texto: "¿Cambiar la pista? Las voces quedan como están.", boton: "Cambiar", si: () => r.usarAudio(ruta, true) }
+    }
+
+    // ================= Abrir proyecto =================
+    Pantalla {
+        id: pAbrir
+        visible: r.panel === "abrir"
+        titulo: "Abrir proyecto"
+        pestanas: ["En el celular", "En la PC"]
+        modelo: pestana === 0 ? r.proyectosCel.map(n => ({ nombre: n })) : r.proyectosPc
+        textoVacio: pestana === 0 ? "No hay proyectos en el celular."
+                    : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay proyectos en la PC."
+        fila: Boton {
+            width: ListView.view ? ListView.view.width : 100
+            texto: modelData.nombre
+            enabled: !r.mandando
+            propio: modelData.nombre === r.proyecto
+            onClick: {
+                if (pAbrir.pestana === 0) { r.abrirProyecto(modelData.nombre); return }
+                let n = modelData.nombre
+                if (r.proyectosCel.indexOf(n) < 0) { r.panel = ""; r.traerProyecto(n); return }
+                r.pregunta = { texto: "\"" + n + "\" también está en el celular. ¿Reemplazarlo por el de la PC?", boton: "Reemplazar",
+                               si: () => { r.panel = ""; r.traerProyecto(n) } }
+            }
+        }
+    }
+
+    // ================= Preguntas =================
+    Panel {
+        visible: r.pregunta !== null
+        z: 120
+        Column {
+            width: parent.width
+            spacing: r.m
+            Etiqueta { text: r.pregunta ? r.pregunta.texto : ""; font.pixelSize: r.f; wrapMode: Text.Wrap }
+            Boton { width: parent.width; rojo: true; texto: r.pregunta ? r.pregunta.boton : ""; onClick: { let p = r.pregunta; r.pregunta = null; p.si() } }
+            Boton { width: parent.width; texto: "No"; onClick: r.pregunta = null }
+        }
+    }
+
+    // ================= Componentes =================
+    component Boton: Rectangle {
+        id: b
+        property string texto: ""
+        property string descripcion: ""
+        property bool propio: false
+        property bool rojo: false
+        property real tam: 1
+        signal click()
+        width: Math.max(r.f * 2.4, t.implicitWidth + r.f * 1.2)
+        height: r.f * 2.4
+        radius: r.m * 0.6
+        opacity: enabled ? 1 : 0.4
+        color: ma.pressed ? "#404040" : "black"
+        border.color: rojo ? r.cRojo : (propio ? r.cAmarillo : "white")
+        border.width: 2
+        Text {
+            id: t
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, b.width - r.m)
+            text: b.texto
+            color: b.rojo ? r.cRojo : (b.propio ? r.cAmarillo : "white")
+            font.pixelSize: r.f * b.tam
+            font.bold: true
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.6
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            Accessible.ignored: true
+        }
+        MouseArea { id: ma; anchors.fill: parent; onClicked: b.click() }
+        Accessible.role: Accessible.Button
+        Accessible.name: b.texto + (b.descripcion !== "" && b.descripcion !== b.texto ? ": " + b.descripcion : "")
+        Accessible.onPressAction: if (b.enabled) b.click()
+    }
+    component Etiqueta: Text {
+        width: parent ? parent.width : 100
+        color: "white"
+        font.pixelSize: r.f * 0.85
+        font.bold: true
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+    }
+    component Campo: TextField {
+        id: cp
+        width: parent ? parent.width : 100
+        color: "white"
+        placeholderTextColor: "#909090"
+        font.pixelSize: r.f
+        font.bold: true
+        inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
+        background: Rectangle { color: "black"; border.color: cp.activeFocus ? r.cAmarillo : "white"; border.width: 2; radius: r.m * 0.5 }
+    }
+    component Panel: Rectangle {
+        default property alias contenido: caja.data
+        anchors.fill: parent
+        z: 100
+        color: "#e0000000"
+        MouseArea { anchors.fill: parent }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - r.m * 4, r.f * 28)
+            height: Math.min(caja.childrenRect.height + r.f * 2, parent.height - r.m * 4)
+            color: "black"; border.color: "white"; border.width: 2; radius: r.m
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: r.f
+                contentHeight: caja.childrenRect.height
+                clip: true
+                Item { id: caja; width: parent.width; height: childrenRect.height }
+            }
+        }
+    }
+    // Lista a pantalla completa con dos pestañas
+    component Pantalla: Rectangle {
+        id: pn
+        property string titulo: ""
+        property var pestanas: []
+        property int pestana: 0
+        property var modelo: []
+        property string textoVacio: ""
+        property alias fila: lv.delegate
+        anchors.fill: parent
+        z: 90
+        color: "black"
+        MouseArea { anchors.fill: parent }
+        Item {
+            anchors.fill: parent
+            anchors.topMargin: r.SafeArea.margins.top + r.m
+            anchors.bottomMargin: r.SafeArea.margins.bottom + r.m
+            anchors.leftMargin: r.SafeArea.margins.left + r.m
+            anchors.rightMargin: r.SafeArea.margins.right + r.m
+            Row {
+                id: c1
+                width: parent.width
+                spacing: r.m
+                Text {
+                    width: parent.width - bv.width - r.m
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: pn.titulo; color: "white"; font.pixelSize: r.f * 1.2; font.bold: true
+                    elide: Text.ElideRight
+                }
+                Boton { id: bv; texto: "Volver"; onClick: r.panel = "" }
+            }
+            Row {
+                id: c2
+                anchors.top: c1.bottom; anchors.topMargin: r.m
+                width: parent.width
+                spacing: r.m
+                Repeater {
+                    model: pn.pestanas
+                    Boton { width: (c2.width - r.m) / 2; texto: modelData; propio: pn.pestana === index; onClick: pn.pestana = index }
+                }
+            }
+            Text {
+                id: c3
+                anchors.top: c2.bottom
+                width: parent.width
+                height: visible ? implicitHeight + r.m : 0
+                visible: r.aviso !== "" && r.avisoMalo
+                text: r.aviso; color: r.cRojo; font.pixelSize: r.f * 0.85; font.bold: true; wrapMode: Text.Wrap
+                verticalAlignment: Text.AlignBottom
+            }
+            ListView {
+                id: lv
+                anchors.top: c3.bottom; anchors.topMargin: r.m
+                anchors.bottom: parent.bottom
+                width: parent.width
+                clip: true
+                spacing: r.m
+                model: pn.modelo
+                Etiqueta { anchors.centerIn: parent; horizontalAlignment: Text.AlignHCenter; visible: lv.count === 0; text: pn.textoVacio; wrapMode: Text.Wrap }
+            }
+        }
+    }
+}
