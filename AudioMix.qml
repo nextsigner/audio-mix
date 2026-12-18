@@ -23,6 +23,7 @@ Item {
 
     readonly property color cAmarillo: "#ffe14d"
     readonly property color cVerde: "#3ccf7a"
+    readonly property color cHueso: "#e3dac9"
     readonly property color cRojo: "#ff6b6b"
 
     // ---------- Estado ----------
@@ -38,6 +39,8 @@ Item {
     property bool mandando: false
     property int elegida: 0             // pid de la voz elegida
     property int indiceElegida: -1
+    property int opciones: 0            // pid del audio con el menú de opciones abierto
+    property int indiceOpciones: -1
     property int paso: 50               // ms que se mueve una voz con cada toque
     property int puntoInicio: 0         // donde empezó a sonar: ahí vuelve al terminar
 
@@ -53,7 +56,7 @@ Item {
     property string mezcla: ""          // última mezcla exportada
     property bool exportando: false
 
-    ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida
+    ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida, sinGrafica
 
     Settings {
         id: cfg
@@ -148,7 +151,7 @@ Item {
         function onGrabada(id, archivo, inicio, duracion) {
             let nombre = archivo.slice(archivo.lastIndexOf("/") + 1)
             pistas.append({ pid: id, esPista: false, titulo: r.tituloVoz(), archivo: nombre, inicio: inicio,
-                            duracion: duracion, volumen: 1, callada: false, leida: true })
+                            duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false })
             r.elegir(id)
             r.cambio()
             lista.positionViewAtEnd()
@@ -201,7 +204,8 @@ Item {
         let id = motor.agregar(carpetaDe(proyecto) + "/" + p.archivo, inicio, vol)
         if (p.callada) motor.silenciar(id, true)
         let o = { pid: id, esPista: p.esPista === true, titulo: String(p.titulo || sinExtension(p.archivo)), archivo: String(p.archivo),
-                  inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false }
+                  inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false,
+                  sinGrafica: p.sinGrafica === true }
         if (o.esPista) pistas.insert(0, o); else pistas.append(o)
         return id
     }
@@ -236,6 +240,7 @@ Item {
         cambio()
     }
     function cambiarVolumen(i, v) {
+        if (i < 0 || i >= pistas.count) return
         v = Math.round(Math.max(0, Math.min(4, v)) * 100) / 100
         pistas.setProperty(i, "volumen", v)
         motor.volumen(pistas.get(i).pid, v)
@@ -247,7 +252,34 @@ Item {
         pistas.setProperty(i, "callada", !p.callada)
         cambio()
     }
+    // Cambia el orden de las voces. La pista queda siempre arriba.
+    function puedeMover(i, cuanto) {
+        let j = i + cuanto
+        return i >= 0 && i < pistas.count && !pistas.get(i).esPista && j >= (hayPista ? 1 : 0) && j < pistas.count
+    }
+    function reordenar(i, cuanto) {
+        if (!puedeMover(i, cuanto)) return
+        pistas.move(i, i + cuanto, 1)
+        elegir(elegida)
+        indiceOpciones = indice(opciones)
+        lista.positionViewAtIndex(i + cuanto, ListView.Contain)
+        cambio()
+    }
+    function verGrafica(i, si) {
+        pistas.setProperty(i, "sinGrafica", !si)
+        cambio()
+    }
+    function abrirOpciones(i) {
+        elegir(pistas.get(i).pid)
+        opciones = elegida
+        indiceOpciones = i
+    }
+    function pedirBorrar(i) {
+        let pid = pistas.get(i).pid
+        pregunta = { texto: "¿Eliminar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Eliminar", si: () => r.borrarPista(r.indice(pid)) }
+    }
     function borrarPista(i) {
+        if (i < 0) return
         let pid = pistas.get(i).pid
         motor.quitar(pid)
         pistas.remove(i)
@@ -306,7 +338,7 @@ Item {
         let o = { app: "audio-mix", version: 1, nombre: proyecto, fecha: Date.now(), pista: null, voces: [] }
         for (let i = 0; i < pistas.count; i++) {
             let p = pistas.get(i)
-            let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada }
+            let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica }
             if (p.esPista) o.pista = d; else o.voces.push(d)
         }
         return o
@@ -474,7 +506,7 @@ Item {
         let sd = doc.replace(/\/Documents$/, "")
         let L = []
         for (let c of [carpetaAudios, doc + "/wsrungui", doc + "/Grabaciones", sd + "/Music", sd + "/Download"]) {
-            let x = u.getFileList(c, ["*.mp3", "*.wav", "*.flac"])
+            let x = u.getFileList(c, ["*.mp3", "*.wav"])
             for (let i = 0; i < x.length; i++) {
                 let ruta = String(x[i])
                 L.push({ ruta: ruta, nombre: ruta.slice(ruta.lastIndexOf("/") + 1), carpeta: c.slice(c.lastIndexOf("/") + 1) })
@@ -515,7 +547,7 @@ Item {
     property string textoSubida: ""
     function leerDescargas() {
         let L = []
-        let x = u.getFileList(carpetaDescargas, ["*.mp3", "*.wav", "*.flac", "*.m4a", "*.aac", "*.ogg", "*.oga", "*.opus", "*.wma", "*.mp4", "*.webm", "*.amr", "*.3gp"])
+        let x = u.getFileList(carpetaDescargas, ["*.mp3", "*.wav"])
         for (let i = 0; i < x.length; i++) {
             let ruta = String(x[i])
             L.push({ ruta: ruta, nombre: ruta.slice(ruta.lastIndexOf("/") + 1) })
@@ -548,17 +580,8 @@ Item {
             pc.pedir("PUT", "/mix/audio/" + nombre, { subir: ruta, avance: p => r.textoSubida = "Subiendo " + Math.round(p * 100) + "%" },
                 function (ok, d, error) {
                     if (!ok || !d) { fin(error || "la PC no respondió bien"); return }
-                    if (!d.convirtiendo) { r.copiarSubido(ruta, d.nombre); fin("", d.nombre); return }
-                    r.textoSubida = "Convirtiendo a mp3…"
-                    esperarConversion.seguir = function () {
-                        pc.pedir("GET", "/mix/conversion/" + d.nombre, null, function (ok, c, error) {
-                            if (!ok) fin(error)
-                            else if (c && c.estado === "convirtiendo") esperarConversion.restart()
-                            else if (c && c.estado === "listo") fin("", d.nombre)
-                            else fin(c ? c.estado : "la PC no respondió bien")
-                        })
-                    }
-                    esperarConversion.restart()
+                    r.copiarSubido(ruta, d.nombre)
+                    fin("", d.nombre)
                 })
         })
     }
@@ -566,7 +589,6 @@ Item {
     function copiarSubido(ruta, nombre) {
         if (!u.fileExist(carpetaAudios + "/" + nombre)) u.cpFile(ruta, carpetaAudios + "/" + nombre)
     }
-    Timer { id: esperarConversion; property var seguir: null; interval: 1500; onTriggered: seguir() }
 
     function abrirAudios() {
         panel = "audios"
@@ -602,6 +624,7 @@ Item {
     // Atrás: cierra lo que esté abierto; al salir no se pierde nada
     function pedirSalir() {
         if (pregunta) pregunta = null
+        else if (opciones !== 0) opciones = 0
         else if (panel === "subir") panel = "audios"
         else if (panel !== "") panel = ""
         else if (mezcla !== "") mezcla = ""
@@ -764,17 +787,19 @@ Item {
                         Boton {
                             id: bCallar
                             height: parent.height
-                            texto: callada ? "Callada" : "Suena"
+                            texto: (callada ? "Callada" : "Suena") + " ☰"
                             rojo: callada
-                            descripcion: callada ? "Tocar para que suene" : "Tocar para callarla"
-                            onClick: r.callar(index)
+                            enabled: !r.grabando
+                            descripcion: "Opciones de " + titulo
+                            onClick: r.abrirOpciones(index)
                         }
                     }
                     Rectangle {
                         id: carril
                         anchors.top: titulos.bottom
                         width: parent.width
-                        height: r.f * 3.6
+                        readonly property real alto: r.f * 3.6
+                        height: sinGrafica ? alto * 0.3 : alto
                         color: "black"
                         border.color: "#707070"; border.width: 1
                         clip: true
@@ -784,13 +809,16 @@ Item {
                             width: Math.max(4, duracion * r.pxMs)
                             height: parent.height
                             visible: leida
-                            color: fila.esElegida ? "#3a3500" : (esPista ? "#202020" : "#10281a")
+                            // Sin gráfica: un rectángulo liso, color hueso
+                            color: sinGrafica ? (callada ? "#808080" : r.cHueso)
+                                   : fila.esElegida ? "#3a3500" : (esPista ? "#202020" : "#10281a")
                             border.color: fila.esElegida ? r.cAmarillo : "white"
                             border.width: fila.esElegida ? 4 : 2
                             radius: r.m * 0.4
                         }
                         Onda {
                             anchors.fill: parent
+                            visible: !sinGrafica
                             motor: r.motor
                             pid: model.pid
                             inicio: model.inicio
@@ -803,9 +831,9 @@ Item {
                         Text {
                             visible: !leida
                             anchors.centerIn: parent
-                            text: duracion < 0 ? "No se pudo cargar" : "Cargando…"; color: "white"; font.pixelSize: r.f * 0.8; font.bold: true
+                            text: duracion < 0 ? "No se pudo cargar" : "Cargando…"; color: "white"; font.pixelSize: Math.min(r.f * 0.8, carril.height * 0.8); font.bold: true
                         }
-                        // Tocar: mover el marcador. Arrastrar: la voz elegida se mueve; si no, se desplaza todo
+                        // Tocar: elige ese audio y mueve el marcador. Arrastrar: la voz elegida se mueve; si no, se desplaza todo
                         MouseArea {
                             anchors.fill: parent
                             property real x0: 0
@@ -825,7 +853,16 @@ Item {
                                 if (mueve) r.moverA(index, valor0 + d)
                                 else if (!r.sonando) r.desplazar(valor0 - d)
                             }
-                            onReleased: (e) => { if (!arrastra) r.irA(r.desde + e.x / r.pxMs); preventStealing = false }
+                            onReleased: (e) => {
+                                preventStealing = false
+                                if (arrastra) {
+                                    if (mueve && inicio !== valor0) r.avisar(titulo + " movida de " + r.mmss(valor0, 2) + " a " + r.mmss(inicio, 2))
+                                    return
+                                }
+                                let ms = r.desde + e.x / r.pxMs
+                                if (!r.grabando) r.elegir(ms >= inicio && ms <= inicio + duracion ? pid : 0)
+                                r.irA(ms)
+                            }
                             onCanceled: preventStealing = false
                         }
                     }
@@ -895,6 +932,7 @@ Item {
                     x: r.m; y: r.m
                     width: parent.width - r.m * 2
                     spacing: r.m
+                    Etiqueta { text: ajusteVoz.p ? "Elegido: " + ajusteVoz.p.titulo : ""; color: r.cAmarillo; wrapMode: Text.NoWrap; elide: Text.ElideRight }
                     Row {
                         visible: ajusteVoz.p !== null && !ajusteVoz.p.esPista
                         width: parent.width
@@ -918,28 +956,7 @@ Item {
                             onClick: r.moverA(r.indiceElegida, ajusteVoz.p.inicio + r.paso)
                         }
                     }
-                    Row {
-                        width: parent.width
-                        spacing: r.m
-                        Boton { id: bVolM; texto: "−"; descripcion: "Bajar el volumen"; onClick: r.cambiarVolumen(r.indiceElegida, ajusteVoz.p.volumen - 0.1) }
-                        Text {
-                            width: parent.width - bVolM.width - bVolP.width - bQuitar.width - r.m * 3
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "Vol. " + Math.round((ajusteVoz.p ? ajusteVoz.p.volumen : 1) * 100) + "%"
-                            color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
-                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
-                        }
-                        Boton { id: bVolP; texto: "+"; descripcion: "Subir el volumen"; onClick: r.cambiarVolumen(r.indiceElegida, ajusteVoz.p.volumen + 0.1) }
-                        Boton {
-                            id: bQuitar
-                            texto: "Borrar"; rojo: true
-                            onClick: {
-                                let i = r.indiceElegida
-                                r.pregunta = { texto: "¿Sacar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Sacar", si: () => r.borrarPista(i) }
-                            }
-                        }
-                    }
+                    Volumen { indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1 }
                 }
             }
             Row {
@@ -970,6 +987,41 @@ Item {
                     onClick: r.grabarODetener()
                 }
             }
+        }
+    }
+
+    // ================= Opciones de un audio =================
+    Panel {
+        id: pOpciones
+        readonly property int i: r.indiceOpciones
+        readonly property var p: r.opciones !== 0 && i >= 0 && i < pistas.count ? pistas.get(i) : null
+        visible: p !== null
+        Column {
+            width: parent.width
+            spacing: r.m
+            Etiqueta { text: pOpciones.p ? pOpciones.p.titulo : ""; color: r.cAmarillo; font.pixelSize: r.f }
+            Boton {
+                width: parent.width
+                texto: pOpciones.p && pOpciones.p.callada ? "Callada: hacer que suene" : "Suena: callar"
+                rojo: pOpciones.p !== null && pOpciones.p.callada
+                onClick: r.callar(pOpciones.i)
+            }
+            Volumen { indice: pOpciones.i; valor: pOpciones.p ? pOpciones.p.volumen : 1 }
+            Row {
+                visible: pOpciones.p !== null && !pOpciones.p.esPista
+                width: parent.width
+                spacing: r.m
+                Boton { width: (parent.width - r.m) / 2; texto: "▲ Arriba"; descripcion: "Mover un lugar hacia arriba"; enabled: r.puedeMover(pOpciones.i, -1); onClick: r.reordenar(pOpciones.i, -1) }
+                Boton { width: (parent.width - r.m) / 2; texto: "▼ Abajo"; descripcion: "Mover un lugar hacia abajo"; enabled: r.puedeMover(pOpciones.i, 1); onClick: r.reordenar(pOpciones.i, 1) }
+            }
+            Boton {
+                readonly property bool sin: pOpciones.p !== null && pOpciones.p.sinGrafica
+                width: parent.width
+                texto: sin ? "Mostrar con gráfica" : "Mostrar sin gráfica"
+                onClick: { r.verGrafica(pOpciones.i, sin); r.opciones = 0 }
+            }
+            Boton { width: parent.width; rojo: true; texto: "Eliminar"; onClick: { let i = pOpciones.i; r.opciones = 0; r.pedirBorrar(i) } }
+            Boton { width: parent.width; propio: true; texto: "Cerrar"; onClick: r.opciones = 0 }
         }
     }
 
@@ -1045,7 +1097,7 @@ Item {
         titulo: "Descargas del celular"
         onVolver: r.panel = "audios"
         modelo: r.descargas
-        textoVacio: "No hay audios en " + r.carpetaDescargas
+        textoVacio: "No hay audios mp3 o wav en " + r.carpetaDescargas
         fila: Rectangle {
             id: fd
             readonly property bool esta: r.subiendo === modelData.ruta
@@ -1076,7 +1128,7 @@ Item {
         visible: r.panel === "audios"
         titulo: "Audios"
         pestanas: ["En la PC", "En el celular"]
-        textoVacio: pestana === 1 ? "No hay audios mp3, wav o flac en el celular."
+        textoVacio: pestana === 1 ? "No hay audios mp3 o wav en el celular."
                     : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC."
         modelo: pestana === 0 ? r.audiosPc : r.audiosCel
         onPestanaChanged: if (visible) { r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
@@ -1186,6 +1238,23 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: b.texto + (b.descripcion !== "" && b.descripcion !== b.texto ? ": " + b.descripcion : "")
         Accessible.onPressAction: if (b.enabled) b.click()
+    }
+    component Volumen: Row {
+        id: vol
+        property int indice: -1
+        property real valor: 1
+        width: parent ? parent.width : 100
+        spacing: r.m
+        Boton { id: bVolM; width: r.f * 3.5; texto: "−"; descripcion: "Bajar el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor - 0.1) }
+        Text {
+            width: parent.width - bVolM.width - bVolP.width - r.m * 2
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
+            text: "Volumen " + Math.round(vol.valor * 100) + "%"
+            color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
+            fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
+        }
+        Boton { id: bVolP; width: r.f * 3.5; texto: "+"; descripcion: "Subir el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor + 0.1) }
     }
     component Etiqueta: Text {
         width: parent ? parent.width : 100

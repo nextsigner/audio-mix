@@ -9,7 +9,7 @@ guardan en el celular y en la PC.
 - **Plugin** [runik-audio-record-plugin](https://github.com/nextsigner/runik-audio-record-plugin)
   **1.1.0** o más nuevo, compilado y subido. audio-mix lo descarga solo. Si Runik ya tenía abierta la
   versión anterior, hay que cerrarlo y volver a abrirlo.
-- **En la PC**, [wsrun](https://github.com/nextsigner/wsrun) **1.3** o más nuevo (se actualiza solo).
+- **En la PC**, [wsrun](https://github.com/nextsigner/wsrun) **1.4** o más nuevo (se actualiza solo).
   La clave y la IP se toman de wsrungui si ya estaban cargadas ahí; si no, se ponen en ☰ → Ajustes.
 
 ## Uso
@@ -18,17 +18,21 @@ guardan en el celular y en la PC.
 2. En **Audios** están los de la PC y los del celular. Los de la PC se bajan con **⬇ Bajar al celular**.
    Después, **Usar de pista** o **Poner de voz** (la voz queda donde está el marcador).
    Para sumar a la PC un audio que está en las descargas del celular: **⬆ Subir uno de Descargas**. Queda en
-   la lista de la PC, listo para usar de pista. Si no es mp3, wav ni flac (por ejemplo m4a u opus), la PC
-   lo pasa a mp3.
+   la lista de la PC, listo para usar de pista. Solo se trabaja con archivos **mp3 y wav**.
 3. Mover el **marcador** tocando la regla o una pista, o con -5 s y +5 s.
 4. **● GRABAR**: suena la pista desde el marcador y se graba la voz. Con **■ PARAR**, la voz aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
-5. Para **sincronizar** una voz, tocar su nombre: **◀ Antes** la adelanta y **Después ▶** la retrasa. El
+5. Tocar un audio lo **elige**: abajo aparecen su **volumen** y, si es una voz, los botones para
+   **sincronizarla**: **◀ Antes** la adelanta y **Después ▶** la retrasa. El
    botón del medio cambia el paso: 10, 50, 100, 500 ms o 1 s. Con la voz elegida también se la puede
    arrastrar con el dedo. Se puede ajustar mientras suena.
 6. **Guardar** manda el proyecto a la PC: la pista, las voces y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
 7. **☰ → Exportar la demo** hace un WAV con la mezcla de todo, para compartir.
+
+El botón **Suena ☰** (o **Callada ☰**) de cada audio abre sus opciones: callarlo, volumen, subirlo o bajarlo
+de lugar (la pista queda siempre arriba), **mostrarlo sin gráfica** (un rectángulo liso y angosto) y eliminarlo
+del proyecto.
 
 **−**, **Todo** y **+** cambian el zoom. Arrastrar una pista desplaza la canción.
 
@@ -64,7 +68,7 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
   "app": "audio-mix", "version": 1, "nombre": "Mi canción",
   "pista": { "archivo": "tema.mp3", "titulo": "tema", "inicio": 0, "volumen": 1, "callada": false },
   "voces": [
-    { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false }
+    { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false }
   ]
 }
 ```
