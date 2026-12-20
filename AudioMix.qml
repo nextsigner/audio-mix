@@ -185,9 +185,9 @@ Item {
         function onPosicionChanged() { if (r.sonando) r.seguirMarcador() }
         function onExportada(archivo, ok) {
             r.exportando = false
-            if (!ok) { r.avisar("No se pudo exportar la mezcla", true); return }
+            if (!ok) { r.avisar(r.mezclaMp3 ? "No se pudo crear el track" : "No se pudo exportar la mezcla", true); return }
             r.mezcla = archivo
-            r.avisar("Mezcla guardada en " + archivo)
+            r.decir(r.mezclaMp3 ? "Track creado" : "Mezcla guardada")
         }
     }
     onSonandoChanged: {
@@ -326,6 +326,12 @@ Item {
     }
     // ---------- Borrar una parte ----------
     // No toca el archivo: se guarda qué parte suena, y se puede recuperar desde las opciones.
+    function pluginAlMenos(v) {
+        let a = String(typeof plugins !== "undefined" && plugins.version ? plugins.version(nombrePlugin) : "").split(".").map(Number)
+        let b = v.split(".").map(Number)
+        for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]
+        return true
+    }
     function puedeCortar() { return motor !== null && typeof motor.recortar === "function" }
     function medir(i) {
         let p = pistas.get(i)
@@ -1029,15 +1035,22 @@ Item {
         }
     }
 
-    function exportar() {
+    function exportar(mp3) {
         panel = ""
-        if (!motor || motor.duracion <= 0) { avisar("Todavía no hay nada para exportar", true); return }
+        if (!motor || exportando) return
+        if (motor.duracion <= 0) { avisar("Todavía no hay nada para exportar", true); return }
+        if (mp3 && !pluginAlMenos("1.4.0")) { actualizarPlugin("1.4.0", "crear el track en mp3"); return }
+        if (sonando) motor.pausar()
         exportando = true
-        motor.exportar(raiz + "/mezclas/" + proyecto + ".wav")
+        mezclaMp3 = mp3 === true
+        let d = new Date()
+        motor.exportar(raiz + "/mezclas/" + proyecto + (mp3 ? Qt.formatDateTime(d, " yyyy-MM-dd HH-mm") + ".mp3" : ".wav"))
     }
+    property bool mezclaMp3: false
     function compartirMezcla() {
         let ok = false
-        try { ok = AndroidShare.compartirArchivo(mezcla, "audio/wav", "Compartir la demo") } catch (e) {}
+        let mp3 = /\.mp3$/i.test(mezcla)
+        try { ok = AndroidShare.compartirArchivo(mezcla, mp3 ? "audio/mpeg" : "audio/wav", mp3 ? "Compartir el track" : "Compartir la demo") } catch (e) {}
         if (!ok) avisar("No se pudo compartir la mezcla", true)
     }
 
@@ -1102,7 +1115,7 @@ Item {
                 width: parent.width
                 visible: text !== ""
                 text: r.avisoPlugin !== "" ? r.avisoPlugin : r.progreso !== "" ? r.progreso
-                      : r.exportando ? "Exportando la mezcla…" : r.aviso !== "" ? r.aviso
+                      : r.exportando ? (r.mezclaMp3 ? "Creando el track…" : "Exportando la mezcla…") : r.aviso !== "" ? r.aviso
                       : r.motor && r.motor.cargando > 0 ? "Cargando audios…" : ""
                 color: r.progreso === "" && r.aviso !== "" && r.avisoMalo ? r.cRojo : r.cVerde
                 font.pixelSize: r.f * 0.85; font.bold: true
@@ -1415,17 +1428,24 @@ Item {
                 spacing: r.m
                 enabled: r.motor !== null
                 Boton {
-                    width: (parent.width - r.m) * 0.4; height: r.f * 3.2
+                    width: (parent.width - r.m * 2) * 0.25; height: r.f * 3.2
                     texto: r.sonando ? "⏸" : "▶"; tam: 1.6
                     descripcion: r.sonando ? "Pausa" : "Reproducir"
                     enabled: !r.grabando
                     onClick: r.tocar()
                 }
                 Boton {
-                    width: (parent.width - r.m) * 0.6; height: r.f * 3.2
+                    width: (parent.width - r.m * 2) * 0.4; height: r.f * 3.2
                     texto: r.grabando ? "■ PARAR" : "● GRABAR"; tam: 1.2; rojo: true
                     descripcion: r.grabando ? "Terminar la voz" : "Grabar una voz desde " + r.mmss(r.pos)
                     onClick: r.grabarODetener()
+                }
+                Boton {
+                    width: (parent.width - r.m * 2) * 0.35; height: r.f * 3.2
+                    texto: r.exportando ? "Creando…" : "Crear track"; propio: true
+                    descripcion: "Unir todas las pistas en un solo audio mp3"
+                    enabled: !r.grabando && !r.exportando && pistas.count > 0
+                    onClick: r.exportar(true)
                 }
             }
         }
@@ -1499,7 +1519,7 @@ Item {
             Boton { width: parent.width; texto: "Nuevo proyecto"; onClick: r.panel = "nuevo" }
             Boton { width: parent.width; texto: "Abrir proyecto"; onClick: r.panel = "abrir" }
             Boton { width: parent.width; texto: "Audios"; onClick: r.abrirAudios() }
-            Boton { width: parent.width; texto: "Exportar la demo"; descripcion: "Guarda la mezcla de todas las pistas"; enabled: !r.exportando; onClick: r.exportar() }
+            Boton { width: parent.width; texto: "Exportar la demo"; descripcion: "Guarda la mezcla de todas las pistas"; enabled: !r.exportando; onClick: r.exportar(false) }
             Boton { width: parent.width; texto: "Ajustes"; onClick: r.panel = "ajustes" }
             Boton { width: parent.width; texto: "Cerrar"; onClick: r.panel = "" }
         }
@@ -1522,7 +1542,7 @@ Item {
         Column {
             width: parent.width
             spacing: r.m
-            Etiqueta { text: "La demo se guardó en el celular:" }
+            Etiqueta { text: /\.mp3$/i.test(r.mezcla) ? "✔ Track creado (mp3). Quedó en el celular:" : "La demo se guardó en el celular:"; color: r.cVerde }
             Etiqueta { text: r.mezcla; color: r.cAmarillo }
             Boton { width: parent.width; propio: true; texto: "Compartir"; onClick: r.compartirMezcla() }
             Boton { width: parent.width; texto: "Cerrar"; onClick: r.mezcla = "" }
