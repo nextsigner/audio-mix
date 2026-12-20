@@ -30,8 +30,11 @@ guardan en el celular y en la PC.
    principio 500). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
 6. **Guardar** manda el proyecto a la PC: la pista, las voces y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
-7. **Crear track**, al lado de GRABAR, une todas las pistas en un solo **mp3** (192 kbps, con fecha y hora en el
-   nombre, en `mezclas/`). Avisa cuando está y ofrece **Compartir**. Hace falta el plugin de audio **1.4.0**.
+7. **Crear track**, al lado de GRABAR, une todas las pistas en un solo **mp3** (192 kbps, en `mezclas/`). Antes
+   pide el **nombre del archivo** y los datos del mp3: **nombre de la pista, autor, número de track, álbum,
+   género y comentarios**. El autor, el álbum y el género se recuerdan para la próxima canción; lo demás queda en
+   el proyecto. Si ya hay un archivo con ese nombre, pregunta antes de reemplazarlo. Avisa cuando está y ofrece
+   **Compartir**. Hace falta el plugin de audio **1.7.0**.
    **☰ → Exportar la demo** hace lo mismo en WAV.
 
 El botón **Suena ☰** (o **Callada ☰**) de cada audio abre sus opciones: callarlo, volumen, subirlo o bajarlo

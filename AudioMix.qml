@@ -53,7 +53,7 @@ Item {
     readonly property bool grabando: motor !== null && motor.grabando
     readonly property bool hayPista: pistas.count > 0 && pistas.get(0).esPista
 
-    property string panel: ""           // "", "proyecto", "nuevo", "abrir", "audios", "subir", "ajustes", "nombre"
+    property string panel: ""           // "", "proyecto", "nuevo", "abrir", "audios", "subir", "ajustes", "nombre", "track"
     property var pregunta: null         // {texto, boton, si}
     property string mezcla: ""          // última mezcla exportada
     property bool exportando: false
@@ -72,6 +72,10 @@ Item {
         property string ultimo: ""
         property int ajuste: 0
         property int retroceso: 500     // ms antes del audio movido desde donde se escucha (50 a 1000)
+        // Datos del track que suelen repetirse entre canciones
+        property string autor: ""
+        property string album: ""
+        property string genero: ""
         property string salida: ""      // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
@@ -538,7 +542,7 @@ Item {
 
     // ---------- Proyecto en el celular ----------
     function datosProyecto() {
-        let o = { app: "audio-mix", version: 1, nombre: proyecto, fecha: Date.now(), pista: null, voces: [] }
+        let o = { app: "audio-mix", version: 1, nombre: proyecto, fecha: Date.now(), pista: null, voces: [], track: track }
         for (let i = 0; i < pistas.count; i++) {
             let p = pistas.get(i)
             let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
@@ -568,6 +572,7 @@ Item {
         pistaPedida = ""
         sonarAlCargar = 0
         escucharPronto.stop()
+        track = ({})
         desde = 0
         mezcla = ""
     }
@@ -592,6 +597,7 @@ Item {
         vaciar()
         proyecto = nombre
         cfg.ultimo = nombre
+        track = o.track && typeof o.track === "object" ? o.track : ({})
         if (o.pista) ponerPista(Object.assign({}, o.pista, { esPista: true }))
         for (let v of o.voces) ponerPista(Object.assign({}, v, { esPista: false }))
         sinMandar = o.sinMandar !== false
@@ -856,6 +862,8 @@ Item {
     // Espacio: reproducir y pausar en cualquier pantalla, salvo al escribir en un campo
     readonly property bool escribiendo: cNombre.activeFocus || cTitulo.activeFocus || cLocal.activeFocus
                                         || cInternet.activeFocus || cClave.activeFocus || cAjuste.activeFocus
+                                        || tArchivo.activeFocus || tTitulo.activeFocus || tAutor.activeFocus || tNumero.activeFocus
+                                        || tAlbum.activeFocus || tGenero.activeFocus || tComentario.activeFocus
     Tecla {
         sequence: "Space"; autoRepeat: false
         enabled: r.motor !== null && !r.grabando && !r.escribiendo && (pistas.count > 0 || r.panel === "")
@@ -1070,7 +1078,13 @@ Item {
         } else if (panel === "nombre") {
             cTitulo.text = indiceElegida >= 0 ? pistas.get(indiceElegida).titulo : ""
             Qt.callLater(() => { cTitulo.forceActiveFocus(); cTitulo.selectAll() })      // ya con el panel a la vista
-        } else if (panel === "ajustes") {
+        } else if (panel === "track") {
+        let k = track || {}
+        tArchivo.text = k.archivo || proyecto
+        tTitulo.text = k.titulo || proyecto
+        tAutor.text = cfg.autor; tNumero.text = k.numero || ""; tAlbum.text = cfg.album; tGenero.text = cfg.genero
+        tComentario.text = k.comentario || ""
+    } else if (panel === "ajustes") {
             cLocal.text = servidorEnUso; cInternet.text = cfg.internet; cClave.text = claveEnUso; cAjuste.text = String(cfg.ajuste)
         }
     }
@@ -1087,6 +1101,35 @@ Item {
         motor.exportar(raiz + "/mezclas/" + proyecto + (mp3 ? Qt.formatDateTime(d, " yyyy-MM-dd HH-mm") + ".mp3" : ".wav"))
     }
     property bool mezclaMp3: false
+
+    // ---------- Crear track: nombre del archivo y datos del mp3 ----------
+    property var track: ({})            // {archivo, titulo, numero, comentario} del proyecto abierto
+    function abrirTrack() {
+        if (!motor || exportando || grabando) return
+        if (motor.duracion <= 0) { avisar("Todavía no hay nada para el track", true); return }
+        if (typeof motor.exportarMp3 !== "function") { actualizarPlugin("1.7.0", "ponerle nombre y datos al track"); return }
+        panel = "track"
+    }
+    function crearTrack() {
+        let archivo = limpiarNombre(String(tArchivo.text).trim().replace(/\.mp3$/i, ""))
+        if (archivo === "") { avisar("Falta el nombre del archivo", true); return }
+        track = { archivo: archivo, titulo: tTitulo.text.trim(), numero: tNumero.text.trim(), comentario: tComentario.text.trim() }
+        cfg.autor = tAutor.text.trim(); cfg.album = tAlbum.text.trim(); cfg.genero = tGenero.text.trim()
+        cambio()
+        let ruta = raiz + "/mezclas/" + archivo + ".mp3"
+        let datos = { autor: cfg.autor, titulo: track.titulo, numero: track.numero, album: cfg.album, genero: cfg.genero, comentario: track.comentario }
+        panel = ""
+        if (u.fileExist(ruta))
+            pregunta = { texto: "Ya hay un track \"" + archivo + ".mp3\". ¿Reemplazarlo?", boton: "Reemplazar", si: () => r.exportarTrack(ruta, datos) }
+        else exportarTrack(ruta, datos)
+    }
+    function exportarTrack(ruta, datos) {
+        if (!motor || exportando) return
+        if (sonando) motor.pausar()
+        exportando = true
+        mezclaMp3 = true
+        motor.exportarMp3(ruta, datos)
+    }
     function compartirMezcla() {
         let ok = false
         let mp3 = /\.mp3$/i.test(mezcla)
@@ -1486,7 +1529,7 @@ Item {
                     texto: r.exportando ? "Creando…" : "Crear track"; propio: true
                     descripcion: "Unir todas las pistas en un solo audio mp3"
                     enabled: !r.grabando && !r.exportando && pistas.count > 0
-                    onClick: r.exportar(true)
+                    onClick: r.abrirTrack()
                 }
             }
         }
@@ -1574,6 +1617,31 @@ Item {
             Etiqueta { text: "Nombre del audio. Vacío: vuelve al automático." }
             Campo { id: cTitulo; inputMethodHints: Qt.ImhNone; Accessible.name: "Nombre del audio"; onAccepted: bTitulo.click() }
             Boton { id: bTitulo; width: parent.width; propio: true; texto: "Guardar"; onClick: { r.panel = ""; r.cambiarNombre(r.indiceElegida, cTitulo.text) } }
+            Boton { width: parent.width; texto: "Cancelar"; onClick: r.panel = "" }
+        }
+    }
+
+    Panel {
+        visible: r.panel === "track"
+        Column {
+            width: parent.width
+            spacing: r.m * 0.6
+            Etiqueta { text: "Crear track (mp3)"; color: r.cAmarillo; font.pixelSize: r.f }
+            Etiqueta { text: "Nombre del archivo" }
+            Campo { id: tArchivo; inputMethodHints: Qt.ImhNone; Accessible.name: "Nombre del archivo"; KeyNavigation.tab: tTitulo }
+            Etiqueta { text: "Nombre de la pista (título)" }
+            Campo { id: tTitulo; inputMethodHints: Qt.ImhNone; Accessible.name: "Nombre de la pista"; KeyNavigation.tab: tAutor }
+            Etiqueta { text: "Autor" }
+            Campo { id: tAutor; inputMethodHints: Qt.ImhNone; Accessible.name: "Autor"; KeyNavigation.tab: tNumero }
+            Etiqueta { text: "Número de track" }
+            Campo { id: tNumero; inputMethodHints: Qt.ImhDigitsOnly; Accessible.name: "Número de track"; KeyNavigation.tab: tAlbum }
+            Etiqueta { text: "Álbum" }
+            Campo { id: tAlbum; inputMethodHints: Qt.ImhNone; Accessible.name: "Álbum"; KeyNavigation.tab: tGenero }
+            Etiqueta { text: "Género" }
+            Campo { id: tGenero; inputMethodHints: Qt.ImhNone; Accessible.name: "Género"; KeyNavigation.tab: tComentario }
+            Etiqueta { text: "Comentarios" }
+            Campo { id: tComentario; inputMethodHints: Qt.ImhNone; Accessible.name: "Comentarios"; onAccepted: r.crearTrack() }
+            Boton { width: parent.width; propio: true; texto: "Crear"; onClick: r.crearTrack() }
             Boton { width: parent.width; texto: "Cancelar"; onClick: r.panel = "" }
         }
     }
