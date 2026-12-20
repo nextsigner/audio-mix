@@ -39,6 +39,18 @@ de lugar (la pista queda siempre arriba), **cambiarle el nombre**, **mostrarlo s
 y angosto: rojo para la pista y de otro color para cada voz) y eliminarlo del proyecto. El nombre puesto a mano
 queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuelve el automático.
 
+### Efectos de las voces
+
+En las opciones de una voz (☰) hay tres efectos pensados para canciones, cada uno con **No** y niveles del
+**1** (suave) al **5** (fuerte). Al cambiar uno, suena la voz para escuchar cómo quedó.
+
+- **Reverberación**: ambiente, de una pieza chica (1) a una sala grande (5). La voz pasa a sonar en estéreo.
+- **Ecualización**: saca los graves que embarran y suma presencia y aire, para que la voz se entienda.
+- **Compresión**: empareja lo fuerte y lo suave, para que la voz se oiga pareja sobre la pista.
+
+No cambian el archivo grabado: se guardan en el proyecto y se aplican también al **Crear track**. Hace falta
+el plugin de audio **1.5.0**.
+
 Con la pantalla apaisada, los textos y los botones son la mitad de grandes que en vertical.
 
 ### Teclado
@@ -101,7 +113,8 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
   "pista": { "archivo": "tema.mp3", "titulo": "tema", "inicio": 0, "volumen": 1, "callada": false },
   "voces": [
     { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false,
-      "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false, "corte": 0, "largo": 0 }
+      "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false, "corte": 0, "largo": 0,
+      "reverb": 2, "eq": 3, "comp": 2 }
   ]
 }
 ```

@@ -60,7 +60,8 @@ Item {
 
     ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida, sinGrafica,
                                         // tinte (color sin gráfica), origen (nombre del audio), nombreFijo (puesto a mano),
-                                        // corte (ms borrados al comienzo), largo (ms que suenan, 0 = hasta el final), total
+                                        // corte (ms borrados al comienzo), largo (ms que suenan, 0 = hasta el final), total,
+                                        // reverb, eq, comp: efectos de 0 a 5
 
     Settings {
         id: cfg
@@ -153,6 +154,13 @@ Item {
     }
     Connections {
         target: r.motor
+        function onProcesada(id, duracion) {
+            let i = r.indice(id)
+            if (i < 0) return
+            pistas.setProperty(i, "total", duracion)
+            r.medir(i)
+            if (r.oirEfecto === id) { r.oirEfecto = 0; r.escuchar(id) }
+        }
         function onCargada(id, duracion) {
             let i = r.indice(id)
             if (i < 0) return
@@ -173,7 +181,7 @@ Item {
             let titulo = r.tituloVoz()
             pistas.append({ pid: id, esPista: false, titulo: titulo, archivo: nombre, inicio: inicio,
                             tinte: r.tinteLibre(), origen: titulo + ".wav", nombreFijo: false,
-                            corte: 0, largo: 0, total: duracion,
+                            corte: 0, largo: 0, total: duracion, reverb: 0, eq: 0, comp: 0,
                             duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false })
             r.elegir(id)
             r.cambio()
@@ -262,6 +270,8 @@ Item {
         // "inicio" es donde empieza lo que suena; el mezclador cuenta desde el comienzo del archivo
         let corte = Math.max(0, Math.round(Number(p.corte) || 0)), largo = Math.max(0, Math.round(Number(p.largo) || 0))
         let id = motor.agregar(carpetaDe(proyecto) + "/" + p.archivo, inicio - corte, vol)
+        if ((nivelDe(p.reverb) + nivelDe(p.eq) + nivelDe(p.comp)) > 0 && hayEfectos())
+            motor.efectos(id, nivelDe(p.reverb), nivelDe(p.eq), nivelDe(p.comp))
         if ((corte > 0 || largo > 0) && puedeCortar()) motor.recortar(id, corte, largo > 0 ? corte + largo : -1)
         if (p.callada) motor.silenciar(id, true)
         let titulo = String(p.titulo || sinExtension(p.archivo))
@@ -270,6 +280,7 @@ Item {
                   tinte: colores.indexOf(p.tinte) >= 0 ? p.tinte : tinteLibre(),
                   origen: String(p.origen || titulo + ext), nombreFijo: p.nombreFijo === true,
                   corte: corte, largo: largo, total: 0,
+                  reverb: nivelDe(p.reverb), eq: nivelDe(p.eq), comp: nivelDe(p.comp),
                   inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false,
                   sinGrafica: p.sinGrafica === true }
         if (o.esPista) pistas.insert(0, o); else pistas.append(o)
@@ -326,6 +337,22 @@ Item {
     }
     // ---------- Borrar una parte ----------
     // No toca el archivo: se guarda qué parte suena, y se puede recuperar desde las opciones.
+    // ---------- Efectos de voz ----------
+    readonly property var nombresEfecto: ({ reverb: "Reverberación", eq: "Ecualización", comp: "Compresión" })
+    property int oirEfecto: 0           // al terminar de prepararse, se escucha
+    function nivelDe(v) { return Math.max(0, Math.min(5, Math.round(Number(v) || 0))) }
+    function hayEfectos() { return motor !== null && typeof motor.efectos === "function" }
+    function ponerEfecto(i, cual, nivel) {
+        if (i < 0 || i >= pistas.count || grabando) return
+        if (!hayEfectos()) { actualizarPlugin("1.5.0", "usar efectos"); return }
+        let p = pistas.get(i)
+        pistas.setProperty(i, cual, nivel)
+        p = pistas.get(i)
+        motor.efectos(p.pid, p.reverb, p.eq, p.comp)
+        oirEfecto = p.pid
+        cambio()
+        decir(nombresEfecto[cual] + (nivel === 0 ? " apagada" : " " + nivel))
+    }
     function pluginAlMenos(v) {
         let a = String(typeof plugins !== "undefined" && plugins.version ? plugins.version(nombrePlugin) : "").split(".").map(Number)
         let b = v.split(".").map(Number)
@@ -504,7 +531,8 @@ Item {
         for (let i = 0; i < pistas.count; i++) {
             let p = pistas.get(i)
             let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
-                      tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo }
+                      tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
+                      reverb: p.reverb, eq: p.eq, comp: p.comp }
             if (p.esPista) o.pista = d; else o.voces.push(d)
         }
         return o
@@ -1116,7 +1144,8 @@ Item {
                 visible: text !== ""
                 text: r.avisoPlugin !== "" ? r.avisoPlugin : r.progreso !== "" ? r.progreso
                       : r.exportando ? (r.mezclaMp3 ? "Creando el track…" : "Exportando la mezcla…") : r.aviso !== "" ? r.aviso
-                      : r.motor && r.motor.cargando > 0 ? "Cargando audios…" : ""
+                      : r.motor && r.motor.cargando > 0 ? "Cargando audios…"
+                      : r.motor && r.motor.procesando > 0 ? "Aplicando efectos…" : ""
                 color: r.progreso === "" && r.aviso !== "" && r.avisoMalo ? r.cRojo : r.cVerde
                 font.pixelSize: r.f * 0.85; font.bold: true
                 wrapMode: Text.Wrap
@@ -1479,6 +1508,33 @@ Item {
                 onClick: { let i = pOpciones.i; r.opciones = 0; r.recuperar(i) }
             }
             Boton { width: parent.width; texto: "Cambiar nombre"; onClick: { r.opciones = 0; r.panel = "nombre" } }
+            // Efectos (solo voces): 0 apagado, 1 suave … 5 fuerte
+            Repeater {
+                model: pOpciones.p !== null && !pOpciones.p.esPista ? ["reverb", "eq", "comp"] : []
+                Column {
+                    id: ef
+                    required property string modelData
+                    readonly property int nivel: pOpciones.p ? pOpciones.p[modelData] : 0
+                    width: parent.width
+                    spacing: r.m * 0.5
+                    Etiqueta { text: r.nombresEfecto[ef.modelData] + ": " + (ef.nivel === 0 ? "no" : ef.nivel); Accessible.ignored: true }
+                    Row {
+                        width: parent.width
+                        spacing: r.m * 0.5
+                        Repeater {
+                            model: 6
+                            Boton {
+                                required property int index
+                                width: (parent.width - r.m * 2.5) / 6
+                                texto: index === 0 ? "No" : String(index)
+                                propio: ef.nivel === index
+                                descripcion: r.nombresEfecto[ef.modelData] + (index === 0 ? " apagada" : " nivel " + index) + (ef.nivel === index ? ", elegido" : "")
+                                onClick: r.ponerEfecto(pOpciones.i, ef.modelData, index)
+                            }
+                        }
+                    }
+                }
+            }
             Volumen { indice: pOpciones.i; valor: pOpciones.p ? pOpciones.p.volumen : 1 }
             Row {
                 visible: pOpciones.p !== null && !pOpciones.p.esPista
