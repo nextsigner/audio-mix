@@ -7,6 +7,7 @@ Canvas {
     property int pid: 0
     property int inicio: 0          // ms del proyecto donde empieza el audio
     property int duracion: 0
+    property int corte: 0           // ms borrados al comienzo del audio
     property real desde: 0          // ms del proyecto en el borde izquierdo
     property real pxMs: 0.05
     property color color: "white"
@@ -14,6 +15,7 @@ Canvas {
 
     onInicioChanged: requestPaint()
     onDuracionChanged: requestPaint()
+    onCorteChanged: requestPaint()
     onDesdeChanged: requestPaint()
     onPxMsChanged: requestPaint()
     onColorChanged: requestPaint()
@@ -35,7 +37,7 @@ Canvas {
         let msPaso = paso / pxMs
         let k = Math.floor(m1 / msPaso)
         let n = Math.ceil((x2 - x1) / paso) + 1
-        let v = motor.onda(pid, Math.round(k * msPaso), Math.round((k + n) * msPaso), n)
+        let v = motor.onda(pid, corte + Math.round(k * msPaso), corte + Math.round((k + n) * msPaso), n)
         c.fillStyle = o.color
         let medio = height / 2
         for (let i = 0; i < v.length; i++) {

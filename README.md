@@ -40,8 +40,19 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 
 ### Teclado
 
-**←** y **→** corren el audio elegido (la pista o una voz) medio segundo en la línea de tiempo, y suena todo
-desde 3 segundos antes de donde empieza.
+| Teclas | Qué hacen |
+|---|---|
+| **Espacio** | Reproducir y pausar, en cualquier pantalla (salvo al escribir en un campo) |
+| **←** **→** | Corren 100 ms el audio elegido, sea la pista o una voz |
+| **Ctrl + ←** **→** | Lo corren 500 ms |
+| **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
+| **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
+| **↑** **↓** | Eligen la pista o pasan a otra (ver abajo) |
+
+Después de correr un audio suena todo desde 3 segundos antes de donde empieza.
+
+Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **Recuperar lo borrado**, y también
+**✂ Izquierda** y **✂ Derecha** para cortar sin teclado. Hace falta el plugin de audio **1.2.0**.
 
 Con la **pista** elegida (en amarillo), las teclas **↑** y **↓** pasan por los audios mp3 y wav de la
 carpeta `audio-mix/pistas` de wsrun, en orden alfabético. Al frenar en una, se baja (solo la primera vez)
@@ -86,12 +97,12 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
   "pista": { "archivo": "tema.mp3", "titulo": "tema", "inicio": 0, "volumen": 1, "callada": false },
   "voces": [
     { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false,
-      "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false }
+      "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false, "corte": 0, "largo": 0 }
   ]
 }
 ```
 
-`inicio` está en milisegundos. Sacar una voz del proyecto no borra su archivo.
+`inicio`, `corte` (lo borrado al comienzo) y `largo` (lo que suena; 0 = hasta el final) están en milisegundos. Sacar una voz del proyecto no borra su archivo.
 
 Código: `main.qml` (arranque; si algo falla muestra el error), `AudioMix.qml` (la app), `Servidor.qml`
 (conexión con wsrun) y `Onda.qml` (dibujo de la onda).
