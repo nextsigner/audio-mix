@@ -17,6 +17,8 @@ guardan en el celular y en la PC.
 1. **☰ → Nuevo proyecto**, y un nombre.
 2. En **Audios** están los de la PC y los del celular. Los de la PC se bajan con **⬇ Bajar al celular**.
    Después, **Usar de pista** o **Poner de voz** (la voz queda donde está el marcador).
+   **▶ Escuchar** lo reproduce antes de decidir, con pausa (también con **Espacio**) y saltos de 10 segundos; si
+   está solo en la PC, primero lo baja.
    Para sumar a la PC un audio que está en las descargas del celular: **⬆ Subir uno de Descargas**. Queda en
    la lista de la PC, listo para usar de pista. Solo se trabaja con archivos **mp3 y wav**.
 3. Mover el **marcador** tocando la regla o una pista, o con -5 s y +5 s.

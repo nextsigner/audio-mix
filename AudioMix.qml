@@ -187,13 +187,19 @@ Item {
             r.avisar("Mezcla guardada en " + archivo)
         }
     }
-    onSonandoChanged: if (typeof dispositivo !== "undefined") dispositivo.pantallaEncendida = sonando
+    onSonandoChanged: {
+        if (sonando && oyendo) oido.pausar()
+        cuidarPantalla()
+    }
+    onOyendoChanged: cuidarPantalla()
+    function cuidarPantalla() { if (typeof dispositivo !== "undefined") dispositivo.pantallaEncendida = sonando || oyendo }
     Connections {       // Android silencia el micrófono de las apps que no se ven
         target: Qt.application
         function onStateChanged() {
             r.tabApretada = false
             if (Qt.application.state !== Qt.ApplicationSuspended) return
             if (r.sonando) r.motor.detener()
+            if (r.oyendo) r.oido.pausar()
             r.guardarLocal()
         }
     }
@@ -689,7 +695,56 @@ Item {
             else r.errorLista = error
         })
     }
-    function bajarAudio(nombre) {
+    // ---------- Escucha previa, en la lista de audios ----------
+    // Con otro Multipista: no toca las pistas ni el marcador del proyecto.
+    property var oido: null
+    property int oidoPid: 0
+    property string oidaRuta: ""        // el audio que se está escuchando
+    property bool oidoLeyendo: false
+    readonly property bool oyendo: oido !== null && oido.reproduciendo
+    Connections {
+        target: r.oido
+        function onCargada(id, duracion) {
+            if (id !== r.oidoPid) return
+            r.oidoLeyendo = false
+            r.oido.reproducir()
+        }
+        function onNoCargada(id, error) {
+            if (id !== r.oidoPid) return
+            r.pararPrevia()
+            r.avisar("No se pudo escuchar: " + error, true)
+        }
+        function onFallo(error) { r.avisar(error, true) }
+    }
+    function previa(ruta) {
+        if (grabando || !motor || ruta === "") return
+        if (sonando) motor.pausar()
+        if (ruta === oidaRuta) {
+            if (oidoLeyendo) return
+            if (oyendo) oido.pausar(); else oido.reproducir()
+            return
+        }
+        pararPrevia()
+        if (!oido) {
+            try { oido = Qt.createQmlObject('import runik.AudioRecord; Multipista { }', r, 'oido') }
+            catch (e) { avisar("No se pudo preparar la escucha previa: " + e, true); return }
+        }
+        oidaRuta = ruta
+        oidoLeyendo = true
+        oidoPid = oido.agregar(ruta, 0, 1)
+    }
+    function pararPrevia() {
+        oidoPid = 0
+        oidaRuta = ""
+        oidoLeyendo = false
+        if (oido) oido.limpiar()
+    }
+    function saltarPrevia(ms) {
+        if (oido && !oidoLeyendo) oido.ir(Math.max(0, Math.min(oido.duracion, oido.posicion + ms)))
+    }
+
+    // escuchar: al terminar de bajar, lo reproduce
+    function bajarAudio(nombre, escuchar) {
         if (bajandoAudio !== "") return
         bajandoAudio = nombre
         parteAudio = 0
@@ -698,6 +753,7 @@ Item {
                 r.bajandoAudio = ""
                 r.leerCelular()
                 if (!ok) r.avisar("No se pudo bajar: " + error, true)
+                else if (escuchar && r.panel === "audios" && pAudios.pestana === 0) r.previa(r.rutaBajado(nombre))
             })
     }
 
@@ -736,7 +792,7 @@ Item {
     Tecla {
         sequence: "Space"; autoRepeat: false
         enabled: r.motor !== null && !r.grabando && !r.escribiendo && (pistas.count > 0 || r.panel === "")
-        onApretada: r.tocar()
+        onApretada: if (r.panel === "audios" && r.oidaRuta !== "") r.previa(r.oidaRuta); else r.tocar()
     }
     // Las preguntas se contestan con Enter o Escape
     Tecla { sequence: "Return"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(true) }
@@ -930,6 +986,7 @@ Item {
     }
     onPanelChanged: {
         r.forceActiveFocus()            // que un campo ya cerrado no se quede con las teclas
+        if (panel !== "audios") pararPrevia()
         alCambiarPanel()
     }
     function alCambiarPanel() {
@@ -1493,20 +1550,36 @@ Item {
         textoVacio: pestana === 1 ? "No hay audios mp3 o wav en el celular."
                     : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC."
         modelo: pestana === 0 ? r.audiosPc : r.audiosCel
-        onPestanaChanged: if (visible) { r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
+        onPestanaChanged: if (visible) { r.pararPrevia(); r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
         fila: Rectangle {
             id: fa
             readonly property string ruta: pAudios.pestana === 1 ? (modelData.ruta || "") : (r.audiosCel, r.rutaBajado(modelData.nombre))
+            readonly property bool oida: ruta !== "" && ruta === r.oidaRuta
             readonly property bool bajando: pAudios.pestana === 0 && r.bajandoAudio === modelData.nombre
             width: ListView.view ? ListView.view.width : 100
             height: cf.height + r.m * 2
-            color: "black"; border.color: "white"; border.width: 1; radius: r.m * 0.5
+            color: "black"; border.color: oida ? r.cAmarillo : "white"; border.width: oida ? 3 : 1; radius: r.m * 0.5
             Column {
                 id: cf
                 x: r.m; y: r.m
                 width: parent.width - r.m * 2
                 spacing: r.m
                 Etiqueta { text: r.sinExtension(modelData.nombre); wrapMode: Text.Wrap }
+                Row {
+                    width: parent.width
+                    spacing: r.m
+                    Boton { id: bAtras; visible: fa.oida; texto: "-10 s"; descripcion: "Atrás 10 segundos"; enabled: !r.oidoLeyendo; onClick: r.saltarPrevia(-10000) }
+                    Boton {
+                        width: parent.width - (fa.oida ? bAtras.width + bAdelante.width + r.m * 2 : 0)
+                        propio: fa.oida
+                        enabled: !r.grabando && (fa.ruta !== "" || r.bajandoAudio === "") && !(fa.oida && r.oidoLeyendo)
+                        texto: fa.oida ? (r.oidoLeyendo ? "Cargando…" : (r.oyendo ? "⏸ " : "▶ ") + r.mmss(r.oido.posicion) + " / " + r.mmss(r.oido.duracion))
+                               : "▶ Escuchar"
+                        descripcion: (fa.oida ? (r.oyendo ? "Pausar " : "Seguir ") : "") + r.sinExtension(modelData.nombre)
+                        onClick: if (fa.ruta !== "") r.previa(fa.ruta); else r.bajarAudio(modelData.nombre, true)
+                    }
+                    Boton { id: bAdelante; visible: fa.oida; texto: "+10 s"; descripcion: "Adelante 10 segundos"; enabled: !r.oidoLeyendo; onClick: r.saltarPrevia(10000) }
+                }
                 Row {
                     visible: fa.ruta !== ""
                     width: parent.width
@@ -1520,7 +1593,7 @@ Item {
                     enabled: r.bajandoAudio === ""
                     texto: fa.bajando ? "Bajando " + Math.round(r.parteAudio * 100) + "%" : "⬇ Bajar al celular"
                     descripcion: r.sinExtension(modelData.nombre)
-                    onClick: r.bajarAudio(modelData.nombre)
+                    onClick: r.bajarAudio(modelData.nombre, false)
                 }
             }
         }
