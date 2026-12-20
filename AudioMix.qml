@@ -44,7 +44,6 @@ Item {
     property int indiceElegida: -1
     property int opciones: 0            // pid del audio con el menú de opciones abierto
     property int indiceOpciones: -1
-    property int paso: 50               // ms que se mueve una voz con cada toque
     property int puntoInicio: 0         // donde empezó a sonar: ahí vuelve al terminar
 
     property real pxMs: 0.03            // píxeles por milisegundo (zoom)
@@ -71,6 +70,7 @@ Item {
         property string clave: ""
         property string ultimo: ""
         property int ajuste: 0
+        property int retroceso: 3000    // ms antes del audio movido desde donde se escucha
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
         id: cfgWsrun
@@ -296,7 +296,7 @@ Item {
         motor.mover(p.pid, inicio - p.corte)
         cambio()
     }
-    // Después de mover un audio suena todo desde 3 segundos antes de donde empieza.
+    // Después de mover un audio suena todo desde un poco antes de donde empieza (cfg.retroceso).
     // Espera un momento, por si se lo mueve varias veces seguidas.
     property int movida: 0
     Timer { id: escucharPronto; interval: 400; onTriggered: r.escucharMovida() }
@@ -305,13 +305,20 @@ Item {
         moverA(i, inicio)
         escuchar(pistas.get(i).pid)
     }
+    // De a 100 ms hasta 1 segundo, y después de a 500
+    function cambiarRetroceso(lado) {
+        let v = cfg.retroceso
+        v += lado * (v < 1000 || (v === 1000 && lado < 0) ? 100 : 500)
+        cfg.retroceso = Math.max(0, Math.min(20000, v))
+        if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(cfg.retroceso + " milisegundos")
+    }
     function escuchar(pid) { movida = pid; escucharPronto.restart() }
     function escucharMovida() {
         let i = indice(movida)
         movida = 0
         if (i < 0 || grabando || !motor) return
         sonarAlCargar = 0
-        irA(pistas.get(i).inicio - 3000)
+        irA(pistas.get(i).inicio - cfg.retroceso)
         puntoInicio = motor.posicion
         if (!sonando) motor.reproducir()
     }
@@ -1272,28 +1279,20 @@ Item {
                     width: parent.width - r.m * 2
                     spacing: r.m
                     Etiqueta { text: ajusteVoz.p ? "Elegido: " + ajusteVoz.p.titulo : ""; color: r.cAmarillo; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+                    // Cuánto retrocede el marcador al mover un audio
                     Row {
-                        visible: ajusteVoz.p !== null && !ajusteVoz.p.esPista
                         width: parent.width
                         spacing: r.m
-                        readonly property real b: (width - bPaso.width - r.m * 2) / 2
-                        Boton {
-                            width: parent.b; texto: "◀ Antes"
-                            descripcion: "Adelantar la voz " + r.paso + " milisegundos"
-                            onClick: r.moverYEscuchar(r.indiceElegida, ajusteVoz.p.inicio - r.paso)
+                        Boton { id: bRetM; width: r.f * 3.5; texto: "−"; descripcion: "Que el marcador retroceda menos al mover un audio"; enabled: cfg.retroceso > 0; onClick: r.cambiarRetroceso(-1) }
+                        Text {
+                            width: parent.width - bRetM.width - bRetP.width - r.m * 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "Retrocede " + cfg.retroceso + " ms"
+                            color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
                         }
-                        Boton {
-                            id: bPaso
-                            width: r.f * 5
-                            texto: r.paso < 1000 ? r.paso + " ms" : r.paso / 1000 + " s"
-                            descripcion: "Cuánto se mueve con cada toque"
-                            onClick: { let L = [10, 50, 100, 500, 1000]; r.paso = L[(L.indexOf(r.paso) + 1) % L.length] }
-                        }
-                        Boton {
-                            width: parent.b; texto: "Después ▶"
-                            descripcion: "Retrasar la voz " + r.paso + " milisegundos"
-                            onClick: r.moverYEscuchar(r.indiceElegida, ajusteVoz.p.inicio + r.paso)
-                        }
+                        Boton { id: bRetP; width: r.f * 3.5; texto: "+"; descripcion: "Que el marcador retroceda más al mover un audio"; enabled: cfg.retroceso < 20000; onClick: r.cambiarRetroceso(1) }
                     }
                     Volumen { indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1 }
                 }
