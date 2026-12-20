@@ -141,11 +141,13 @@ Item {
             if (i < 0) return
             pistas.setProperty(i, "duracion", duracion)
             pistas.setProperty(i, "leida", true)
+            if (id === r.sonarAlCargar) Qt.callLater(r.seguirSonando)
         }
         function onNoCargada(id, error) {
             let i = r.indice(id)
             if (i < 0) return
             pistas.setProperty(i, "duracion", -1)
+            if (id === r.sonarAlCargar) r.sonarAlCargar = 0
             r.avisar("No se pudo cargar " + pistas.get(i).titulo + ": " + error, true)
         }
         function onGrabada(id, archivo, inicio, duracion) {
@@ -320,6 +322,7 @@ Item {
         desde = 0
     }
     function tocar() {
+        sonarAlCargar = 0
         if (sonando) { motor.pausar(); return }
         if (pistas.count === 0) { panel = "audios"; return }
         puntoInicio = pos >= motor.duracion ? 0 : pos
@@ -359,6 +362,8 @@ Item {
         motor.limpiar()
         pistas.clear()
         elegir(0)
+        pistaPedida = ""
+        sonarAlCargar = 0
         desde = 0
         mezcla = ""
     }
@@ -538,6 +543,134 @@ Item {
                 r.leerCelular()
                 if (!ok) r.avisar("No se pudo bajar: " + error, true)
             })
+    }
+
+    // ---------- Flechas arriba y abajo del teclado ----------
+    // Con la pista elegida (o sin pista todavía) pasan por los audios de audio-mix/pistas
+    // de wsrun. Con una voz elegida, van al audio de arriba o de abajo.
+    readonly property string carpetaPistas: raiz + "/pistas"
+    property var pistasPc: []           // {nombre, bytes}, por orden alfabético
+    property real pistasLeidas: 0       // cuándo se pidió la lista
+    property bool pidiendoPistas: false
+    property string pistaPedida: ""     // a la que se llegó con las flechas y todavía no está puesta
+    property string bajandoPista: ""
+    property int sonarAlCargar: 0       // pid de la pista que sigue sonando al terminar de cargar
+    readonly property bool flechas: motor !== null && panel === "" && pregunta === null && opciones === 0
+                                    && mezcla === "" && proyecto !== "" && !grabando
+    Shortcut { sequence: "Up"; enabled: r.flechas; onActivated: r.flecha(-1); onActivatedAmbiguously: r.flecha(-1) }
+    Shortcut { sequence: "Down"; enabled: r.flechas; onActivated: r.flecha(1); onActivatedAmbiguously: r.flecha(1) }
+    function flecha(d) {
+        if (hayPista && indiceElegida !== 0) {
+            let i = indiceElegida < 0 ? 0 : Math.max(0, Math.min(pistas.count - 1, indiceElegida + d))
+            elegir(pistas.get(i).pid)
+            lista.positionViewAtIndex(i, ListView.Contain)
+            if (typeof accesibilidad !== "undefined") accesibilidad.anunciar((i === 0 ? "Pista: " : "") + pistas.get(i).titulo)
+            return
+        }
+        if (!hayPista && indiceElegida >= 0) {
+            let i = indiceElegida + d
+            if (i >= 0) { if (i < pistas.count) { elegir(pistas.get(i).pid); lista.positionViewAtIndex(i, ListView.Contain) } return }
+            elegir(0)
+        }
+        pasarPista(d)
+    }
+    function pasarPista(d) {
+        if (mandando) { avisar("Esperá a que termine de pasar el proyecto", true); return }
+        if (pidiendoPistas) return
+        if (Date.now() - pistasLeidas < 60000) { avanzarPista(d); return }
+        pidiendoPistas = true
+        avisar("Buscando las pistas de la PC…")
+        pc.pedir("GET", "/mix/pistas", null, function (ok, datos, error) {
+            r.pidiendoPistas = false
+            if (!ok) {
+                r.avisar(error === "No existe" ? "Falta actualizar wsrun en la PC a la versión 1.6" : "No se pudieron ver las pistas de la PC: " + error, true)
+                return
+            }
+            let L = Array.isArray(datos) ? datos : []
+            L.sort((a, b) => a.nombre.toLowerCase() < b.nombre.toLowerCase() ? -1 : 1)
+            r.pistasPc = L
+            r.pistasLeidas = L.length > 0 ? Date.now() : 0
+            if (r.flechas) r.avanzarPista(d)
+        })
+    }
+    // Título y formato: puede haber un mp3 y un wav con el mismo nombre
+    function claveDe(titulo, archivo) { return String(titulo).replace(/\.[^.]*$/, "") + (/\.[^.]+$/.exec(archivo) || [""])[0].toLowerCase() }
+    function avanzarPista(d) {
+        let n = pistasPc.length
+        if (n === 0) { avisar("No hay audios mp3 o wav en la carpeta audio-mix/pistas de wsrun", true); return }
+        let actual = pistaPedida !== "" ? claveDe(pistaPedida, pistaPedida) : hayPista ? claveDe(pistas.get(0).titulo + ".", pistas.get(0).archivo) : ""
+        let i = pistasPc.findIndex(a => claveDe(a.nombre, a.nombre) === actual)
+        i = i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n
+        pistaPedida = pistasPc[i].nombre
+        avisar("Pista " + (i + 1) + " de " + n + ": " + sinExtension(pistaPedida))
+        ponerPronto.restart()
+    }
+    // Si se pasan varias seguidas, solo se baja y se pone la última
+    Timer { id: ponerPronto; interval: 450; onTriggered: r.buscarPista() }
+    function buscarPista() {
+        if (pistaPedida === "" || bajandoPista !== "") return
+        let a = pistasPc.find(x => x.nombre === pistaPedida)
+        if (!a) { pistaPedida = ""; return }
+        let ruta = carpetaPistas + "/" + a.nombre
+        if (u.fileExist(ruta) && red.bytes(ruta) === a.bytes) { cambiarPista(a.nombre); return }
+        let para = proyecto
+        bajandoPista = a.nombre
+        pc.pedir("GET", "/mix/pista/" + a.nombre, { bajar: ruta, avance: p => r.progreso = "Bajando " + r.sinExtension(a.nombre) + ": " + Math.round(p * 100) + "%" },
+            function (ok, d, error) {
+                r.bajandoPista = ""
+                if (!r.mandando) r.progreso = ""
+                if (r.proyecto !== para) { r.pistaPedida = ""; return }
+                if (r.pistaPedida !== a.nombre) { if (!ponerPronto.running) r.buscarPista(); return }
+                if (ok) { r.cambiarPista(a.nombre); return }
+                r.pistaPedida = ""
+                r.pistasLeidas = 0          // puede haber cambiado la carpeta
+                r.avisar("No se pudo bajar la pista: " + error, true)
+            })
+    }
+    function cambiarPista(nombre) {
+        pistaPedida = ""
+        if (grabando || mandando || proyecto === "") return
+        let ruta = carpetaPistas + "/" + nombre
+        let carpeta = carpetaDe(proyecto) + "/"
+        let vieja = null
+        if (hayPista) {
+            let p = pistas.get(0)
+            vieja = { pid: p.pid, titulo: p.titulo, archivo: p.archivo, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica }
+            if (claveDe(vieja.titulo + ".", vieja.archivo) === claveDe(nombre, nombre)) return       // se volvió a la que ya estaba
+        }
+        // La copia del proyecto se aprovecha si ya es la misma
+        let ext = /\.[^.]+$/.exec(nombre)[0].toLowerCase()
+        let base = limpiarNombre(sinExtension(nombre)) || "pista"
+        let archivo = base + ext
+        for (let i = 2; u.fileExist(carpeta + archivo) && red.bytes(carpeta + archivo) !== red.bytes(ruta); i++) archivo = base + " " + i + ext
+        if (!u.fileExist(carpeta + archivo) && !u.cpFile(ruta, carpeta + archivo)) { avisar("No se pudo copiar la pista al proyecto", true); return }
+        let seguir = sonando || sonarAlCargar !== 0
+        motor.pausar()
+        elegir(0)
+        if (vieja) {
+            motor.quitar(vieja.pid)
+            pistas.remove(0)
+        }
+        let id = ponerPista(Object.assign({}, vieja || {}, { esPista: true, titulo: sinExtension(nombre), archivo: archivo, inicio: 0 }))
+        sonarAlCargar = seguir ? id : 0
+        elegir(id)
+        lista.positionViewAtBeginning()
+        cambio()
+        // La anterior se borra del proyecto solo si es una copia de las bajadas: así no se juntan
+        if (guardarLocal() && vieja && vieja.archivo !== archivo && u.fileExist(carpetaPistas + "/" + vieja.archivo)
+                && red.bytes(carpetaPistas + "/" + vieja.archivo) === red.bytes(carpeta + vieja.archivo)) {
+            let usada = false
+            for (let i = 0; i < pistas.count; i++) if (pistas.get(i).archivo === vieja.archivo) usada = true
+            if (!usada) u.deleteFile(carpeta + vieja.archivo)
+        }
+    }
+    function seguirSonando() {
+        if (sonarAlCargar === 0) return
+        sonarAlCargar = 0
+        if (sonando || grabando) return
+        let antes = puntoInicio
+        tocar()
+        puntoInicio = Math.min(antes, puntoInicio)
     }
 
     // ---------- Subir a la PC un audio de las descargas del celular ----------

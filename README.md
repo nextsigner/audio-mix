@@ -34,6 +34,15 @@ El botón **Suena ☰** (o **Callada ☰**) de cada audio abre sus opciones: cal
 de lugar (la pista queda siempre arriba), **mostrarlo sin gráfica** (un rectángulo liso y angosto) y eliminarlo
 del proyecto.
 
+### Cambiar de pista con el teclado
+
+Con la **pista** elegida (en amarillo), las teclas **↑** y **↓** pasan por los audios mp3 y wav de la
+carpeta `audio-mix/pistas` de wsrun, en orden alfabético. Al frenar en una, se baja (solo la primera vez)
+y queda puesta, con el mismo volumen; si estaba sonando, sigue sonando. Las voces no se tocan.
+
+Si no hay nada elegido, la primera flecha elige la pista. Con una voz elegida, las flechas van al audio de
+arriba o de abajo. Hace falta wsrun **1.6** o más nuevo.
+
 **−**, **Todo** y **+** cambian el zoom. Arrastrar una pista desplaza la canción.
 
 ## Sincronización
@@ -59,6 +68,7 @@ En el celular, en `Documents/audio-mix`:
 
 - `proyectos/<nombre>/`: `proyecto.json`, la pista y las voces (WAV). Se guarda solo con cada cambio.
 - `audios/`: lo bajado de la PC.
+- `pistas/`: las pistas bajadas al pasar con las flechas.
 - `mezclas/`: las demos exportadas.
 
 En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
