@@ -70,7 +70,8 @@ Item {
         property string clave: ""
         property string ultimo: ""
         property int ajuste: 0
-        property int retroceso: 3000    // ms antes del audio movido desde donde se escucha
+        property int retroceso: 500     // ms antes del audio movido desde donde se escucha (50 a 1000)
+        property string salida: ""      // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
         id: cfgWsrun
@@ -143,6 +144,8 @@ Item {
         }
         a.ajuste = cfg.ajuste
         motor = a
+        cfg.retroceso = Math.max(50, Math.min(1000, cfg.retroceso))
+        salidaGuardada()
         avisoPlugin = ""
         if (cfg.ultimo !== "" && u.fileExist(carpetaDe(cfg.ultimo) + "/proyecto.json")) abrirProyecto(cfg.ultimo)
         else panel = "nuevo"
@@ -311,13 +314,6 @@ Item {
         moverA(i, inicio)
         escuchar(pistas.get(i).pid)
     }
-    // De a 100 ms hasta 1 segundo, y después de a 500
-    function cambiarRetroceso(lado) {
-        let v = cfg.retroceso
-        v += lado * (v < 1000 || (v === 1000 && lado < 0) ? 100 : 500)
-        cfg.retroceso = Math.max(0, Math.min(20000, v))
-        if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(cfg.retroceso + " milisegundos")
-    }
     function escuchar(pid) { movida = pid; escucharPronto.restart() }
     function escucharMovida() {
         let i = indice(movida)
@@ -337,15 +333,15 @@ Item {
         pistas.setProperty(i, "duracion", p.largo > 0 ? Math.min(p.largo, queda) : queda)
     }
     property bool actualizando: false
-    function actualizarPlugin() {
+    function actualizarPlugin(version, para) {
         if (actualizando) return
         actualizando = true
-        avisar("Para borrar una parte hace falta el plugin de audio 1.2.0. Descargándolo…")
+        avisar("Para " + para + " hace falta el plugin de audio " + version + ". Descargándolo…")
         function listo(nombre, ok, error) {
             if (nombre !== r.nombrePlugin) return
             plugins.instalado.disconnect(listo)
             r.actualizando = false
-            if (ok) r.avisar("Plugin de audio descargado. Si en la PC ya está compilada la versión 1.2.0, cerrá Runik y volvé a abrirlo.")
+            if (ok) r.avisar("Plugin de audio descargado. Si en la PC ya está compilada la versión " + version + ", cerrá Runik y volvé a abrirlo.")
             else r.avisar("No se pudo descargar el plugin de audio: " + error, true)
         }
         plugins.instalado.connect(listo)
@@ -354,7 +350,7 @@ Item {
     function pedirCortar(i, lado) {         // lado: 1 = del marcador a la derecha, -1 = a la izquierda
         if (grabando || !motor) return
         if (i < 0 || i >= pistas.count) { avisar("Primero elegí el audio que querés cortar", true); return }
-        if (!puedeCortar()) { actualizarPlugin(); return }
+        if (!puedeCortar()) { actualizarPlugin("1.2.0", "borrar una parte"); return }
         escucharPronto.stop()
         if (sonando) motor.pausar()
         let p = pistas.get(i)
@@ -726,7 +722,10 @@ Item {
         }
         pararPrevia()
         if (!oido) {
-            try { oido = Qt.createQmlObject('import runik.AudioRecord; Multipista { }', r, 'oido') }
+            try {
+                oido = Qt.createQmlObject('import runik.AudioRecord; Multipista { }', r, 'oido')
+                if (typeof oido.salidas === "function") oido.salida = motor.salida
+            }
             catch (e) { avisar("No se pudo preparar la escucha previa: " + e, true); return }
         }
         oidaRuta = ruta
@@ -785,6 +784,28 @@ Item {
     Tecla { sequence: "Ctrl+Right"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, 1); else r.costado(500) }
     Tecla { sequence: "Ctrl+Shift+Left"; onApretada: r.moverMarcador(-500) }
     Tecla { sequence: "Ctrl+Shift+Right"; onApretada: r.moverMarcador(500) }
+    // Ctrl+S: la salida de audio siguiente (auriculares, parlante, Bluetooth…)
+    Tecla { sequence: "Ctrl+S"; autoRepeat: false; enabled: r.motor !== null && !r.escribiendo; onApretada: r.siguienteSalida() }
+    function siguienteSalida() {
+        if (typeof motor.salidas !== "function") { actualizarPlugin("1.3.0", "cambiar la salida de audio"); return }
+        let L = motor.salidas()
+        if (L.length === 0) { avisar("No se encontraron salidas de audio", true); return }
+        let i = L.findIndex(x => x.clave === cfg.salida)
+        let o = L[(i + 1) % L.length]
+        cfg.salida = o.clave
+        ponerSalida(o.id)
+        decir((L.length === 1 ? "Solo hay una salida: " : "Sale por ") + o.texto + (grabando ? ". Vale después de grabar" : ""))
+    }
+    function ponerSalida(id) {
+        motor.salida = id
+        if (oido) oido.salida = id
+    }
+    // Al abrir: la que se había elegido, si está conectada
+    function salidaGuardada() {
+        if (cfg.salida === "" || typeof motor.salidas !== "function") return
+        let o = motor.salidas().find(x => x.clave === cfg.salida)
+        if (o) ponerSalida(o.id)
+    }
     function moverMarcador(ms) { irA(Math.min(pos + ms, motor.duracion)) }
     // Espacio: reproducir y pausar en cualquier pantalla, salvo al escribir en un campo
     readonly property bool escribiendo: cNombre.activeFocus || cTitulo.activeFocus || cLocal.activeFocus
@@ -1336,20 +1357,45 @@ Item {
                     width: parent.width - r.m * 2
                     spacing: r.m
                     Etiqueta { text: ajusteVoz.p ? "Elegido: " + ajusteVoz.p.titulo : ""; color: r.cAmarillo; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                    // Cuánto retrocede el marcador al mover un audio
+                    // Cuánto antes del audio movido se pone el marcador para escucharlo
                     Row {
                         width: parent.width
                         spacing: r.m
-                        Boton { id: bRetM; width: r.f * 3.5; texto: "−"; descripcion: "Que el marcador retroceda menos al mover un audio"; enabled: cfg.retroceso > 0; onClick: r.cambiarRetroceso(-1) }
-                        Text {
-                            width: parent.width - bRetM.width - bRetP.width - r.m * 2
+                        Etiqueta {
+                            width: parent.width - spRetroceso.width - r.m
                             anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "Retrocede " + cfg.retroceso + " ms"
-                            color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
-                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
+                            text: "Escuchar desde antes (ms)"
+                            wrapMode: Text.NoWrap; elide: Text.ElideRight
+                            Accessible.ignored: true
                         }
-                        Boton { id: bRetP; width: r.f * 3.5; texto: "+"; descripcion: "Que el marcador retroceda más al mover un audio"; enabled: cfg.retroceso < 20000; onClick: r.cambiarRetroceso(1) }
+                        SpinBox {
+                            id: spRetroceso
+                            width: r.f * 9; height: r.f * 2.4
+                            from: 50; to: 1000; stepSize: 50
+                            value: cfg.retroceso
+                            focusPolicy: Qt.NoFocus      // las flechas del teclado siguen moviendo el audio
+                            onValueModified: { cfg.retroceso = value; if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(value + " milisegundos") }
+                            font.pixelSize: r.f; font.bold: true
+                            contentItem: Text {
+                                text: spRetroceso.value
+                                color: "white"; font: spRetroceso.font
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle { color: "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6 }
+                            down.indicator: Rectangle {
+                                x: 0; width: r.f * 2.4; height: parent.height
+                                color: spRetroceso.down.pressed ? "#404040" : "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6
+                                opacity: spRetroceso.value > spRetroceso.from ? 1 : 0.4
+                                Text { anchors.centerIn: parent; text: "−"; color: "white"; font.pixelSize: r.f; font.bold: true }
+                            }
+                            up.indicator: Rectangle {
+                                x: parent.width - width; width: r.f * 2.4; height: parent.height
+                                color: spRetroceso.up.pressed ? "#404040" : "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6
+                                opacity: spRetroceso.value < spRetroceso.to ? 1 : 0.4
+                                Text { anchors.centerIn: parent; text: "+"; color: "white"; font.pixelSize: r.f; font.bold: true }
+                            }
+                            Accessible.name: "Escuchar desde " + value + " milisegundos antes del audio movido"
+                        }
                     }
                     Volumen { indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1 }
                 }

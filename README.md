@@ -25,9 +25,9 @@ guardan en el celular y en la PC.
 4. **● GRABAR**: suena la pista desde el marcador y se graba la voz. Con **■ PARAR**, la voz aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
 5. Tocar un audio lo **elige**, y la app dice su nombre. Para **sincronizar** una voz elegida se la arrastra con
-   el dedo o se la corre con las flechas del teclado. Después de moverla suena todo desde un poco antes de donde
-   empieza: **Retrocede … ms**, abajo, con **−** y **+**, define cuánto antes (3000 al principio; 0 = justo donde
-   empieza). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
+   el dedo o se la corre con las flechas del teclado. Después de moverla, el marcador se pone un poco antes de
+   donde empieza y suena todo: **Escuchar desde antes (ms)**, abajo, dice cuánto antes (de 50 a 1000 ms; al
+   principio 500). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
 6. **Guardar** manda el proyecto a la PC: la pista, las voces y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
 7. **☰ → Exportar la demo** hace un WAV con la mezcla de todo, para compartir.
@@ -48,9 +48,10 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + ←** **→** | Lo corren 500 ms |
 | **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
 | **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
+| **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen la pista o pasan a otra (ver abajo) |
 
-Después de correr un audio suena todo desde un poco antes de donde empieza, según **Retrocede … ms**.
+Después de correr un audio suena todo desde un poco antes de donde empieza, según **Escuchar desde antes (ms)**.
 
 Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **Recuperar lo borrado**, y también
 **✂ Izquierda** y **✂ Derecha** para cortar sin teclado. Hace falta el plugin de audio **1.2.0**.
