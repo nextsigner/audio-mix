@@ -25,16 +25,23 @@ guardan en el celular y en la PC.
 5. Tocar un audio lo **elige**: abajo aparecen su **volumen** y, si es una voz, los botones para
    **sincronizarla**: **◀ Antes** la adelanta y **Después ▶** la retrasa. El
    botón del medio cambia el paso: 10, 50, 100, 500 ms o 1 s. Con la voz elegida también se la puede
-   arrastrar con el dedo. Se puede ajustar mientras suena.
+   arrastrar con el dedo. Después de moverla suena todo desde 3 segundos antes de donde empieza.
+   Al elegir un audio, la app dice su nombre.
 6. **Guardar** manda el proyecto a la PC: la pista, las voces y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
 7. **☰ → Exportar la demo** hace un WAV con la mezcla de todo, para compartir.
 
 El botón **Suena ☰** (o **Callada ☰**) de cada audio abre sus opciones: callarlo, volumen, subirlo o bajarlo
-de lugar (la pista queda siempre arriba), **mostrarlo sin gráfica** (un rectángulo liso y angosto) y eliminarlo
-del proyecto.
+de lugar (la pista queda siempre arriba), **cambiarle el nombre**, **mostrarlo sin gráfica** (un rectángulo liso
+y angosto: rojo para la pista y de otro color para cada voz) y eliminarlo del proyecto. El nombre puesto a mano
+queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuelve el automático.
 
-### Cambiar de pista con el teclado
+Con la pantalla apaisada, los textos y los botones son la mitad de grandes que en vertical.
+
+### Teclado
+
+**←** y **→** corren el audio elegido (la pista o una voz) medio segundo en la línea de tiempo, y suena todo
+desde 3 segundos antes de donde empieza.
 
 Con la **pista** elegida (en amarillo), las teclas **↑** y **↓** pasan por los audios mp3 y wav de la
 carpeta `audio-mix/pistas` de wsrun, en orden alfabético. Al frenar en una, se baja (solo la primera vez)
@@ -78,7 +85,8 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
   "app": "audio-mix", "version": 1, "nombre": "Mi canción",
   "pista": { "archivo": "tema.mp3", "titulo": "tema", "inicio": 0, "volumen": 1, "callada": false },
   "voces": [
-    { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false }
+    { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false,
+      "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false }
   ]
 }
 ```
