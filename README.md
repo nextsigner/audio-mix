@@ -33,7 +33,7 @@ actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
 5. Tocar un audio lo **elige**, y la app dice su nombre. Para **sincronizar** un clip elegido se la arrastra con
    el dedo o se la corre con las flechas del teclado. Después de moverla, el marcador se pone un poco antes de
-   donde empieza y suena todo: **Escuchar desde antes (ms)**, abajo, dice cuánto antes (de 50 a 1000 ms; al
+   donde empieza y suena todo: el cuadro de **ms** de abajo (Escuchar desde antes) dice cuánto antes (de 50 a 1000 ms; al
    principio 500). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
 6. **Guardar** manda el proyecto a la PC: la pista, los clips y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
@@ -91,7 +91,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
 desde donde se hizo clic.
 
-Después de correr un audio suena todo desde un poco antes de donde empieza, según **Escuchar desde antes (ms)**.
+Después de correr un audio suena todo desde un poco antes de donde empieza, según el cuadro de **ms** de abajo.
 
 Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **Recuperar lo borrado**, y también
 **✂ Izquierda** y **✂ Derecha** para cortar sin teclado. Hace falta el plugin de audio **1.2.0**.
@@ -110,7 +110,8 @@ puesta, con el mismo volumen; si estaba sonando, sigue sonando. Los clips no se 
 
 **🎧 Monitor de la voz** hace que lo que entra por el micrófono salga por los auriculares, también mientras
 suena la pista y mientras se graba. Al prenderlo aparecen **−** y **+** para su volumen (queda guardado) y una
-barra con lo que entra. Conviene usarlo con **auriculares**: con el parlante, acopla. Con Bluetooth la voz llega
+barra con lo que entra. Con un clip elegido, el cuadro de **ms**, el volumen del clip (🔊) y el botón 🎧 van en una
+sola fila. Conviene usarlo con **auriculares**: con el parlante, acopla. Con Bluetooth la voz llega
 tarde, y eso molesta para cantar. Al salir de la app se apaga. Hace falta el plugin de audio **1.8.0**.
 
 ## Sincronización

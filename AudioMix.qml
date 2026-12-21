@@ -1574,57 +1574,59 @@ Item {
                     width: parent.width - r.m * 2
                     spacing: r.m
                     Etiqueta { text: ajusteVoz.p ? "Elegido: " + ajusteVoz.p.titulo : ""; color: r.cAmarillo; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                    // Cuánto antes del audio movido se pone el marcador para escucharlo
-                    Row {
-                        width: parent.width
-                        spacing: r.m
-                        Etiqueta {
-                            width: parent.width - spRetroceso.width - r.m
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Escuchar desde antes (ms)"
-                            wrapMode: Text.NoWrap; elide: Text.ElideRight
-                            Accessible.ignored: true
-                        }
-                        SpinBox {
-                            id: spRetroceso
-                            width: r.f * 9; height: r.f * 2.4
-                            from: 50; to: 1000; stepSize: 50
-                            value: cfg.retroceso
-                            focusPolicy: Qt.NoFocus      // las flechas del teclado siguen moviendo el audio
-                            onValueModified: { cfg.retroceso = value; if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(value + " milisegundos") }
-                            font.pixelSize: r.f; font.bold: true
-                            contentItem: Text {
-                                text: spRetroceso.value
-                                color: "white"; font: spRetroceso.font
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            }
-                            background: Rectangle { color: "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6 }
-                            down.indicator: Rectangle {
-                                x: 0; width: r.f * 2.4; height: parent.height
-                                color: spRetroceso.down.pressed ? "#404040" : "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6
-                                opacity: spRetroceso.value > spRetroceso.from ? 1 : 0.4
-                                Text { anchors.centerIn: parent; text: "−"; color: "white"; font.pixelSize: r.f; font.bold: true }
-                            }
-                            up.indicator: Rectangle {
-                                x: parent.width - width; width: r.f * 2.4; height: parent.height
-                                color: spRetroceso.up.pressed ? "#404040" : "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6
-                                opacity: spRetroceso.value < spRetroceso.to ? 1 : 0.4
-                                Text { anchors.centerIn: parent; text: "+"; color: "white"; font.pixelSize: r.f; font.bold: true }
-                            }
-                            Accessible.name: "Escuchar desde " + value + " milisegundos antes del audio movido"
-                        }
-                    }
-                    Volumen { indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1 }
                 }
             }
-            // Monitor: la voz por los auriculares mientras se canta
+            // Una sola fila: cuánto antes escuchar el clip movido (ms), su volumen y el monitor de la voz
             Row {
+                id: fila
+                readonly property bool hayClip: ajusteVoz.visible
+                readonly property real anchoMonitor: r.monitoreando
+                    ? bMonitor.width + bMonM.width + nivelMon.width + bMonP.width + r.m * 3
+                    : bMonitor.width
                 width: parent.width
                 spacing: r.m
+                SpinBox {
+                    id: spRetroceso
+                    visible: fila.hayClip
+                    width: r.f * 8; height: bMonitor.height
+                    from: 50; to: 1000; stepSize: 50
+                    value: cfg.retroceso
+                    focusPolicy: Qt.NoFocus      // las flechas del teclado siguen moviendo el audio
+                    onValueModified: { cfg.retroceso = value; if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(value + " milisegundos") }
+                    font.pixelSize: r.f; font.bold: true
+                    leftPadding: r.f * 2.5; rightPadding: r.f * 2.5
+                    contentItem: Text {
+                        text: spRetroceso.value + "ms"
+                        color: "white"; font.bold: true; font.pixelSize: r.f * 0.85
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle { color: "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6 }
+                    down.indicator: Rectangle {
+                        x: 0; width: r.f * 2.4; height: parent.height
+                        color: spRetroceso.down.pressed ? "#404040" : "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6
+                        opacity: spRetroceso.value > spRetroceso.from ? 1 : 0.4
+                        Text { anchors.centerIn: parent; text: "−"; color: "white"; font.pixelSize: r.f; font.bold: true }
+                    }
+                    up.indicator: Rectangle {
+                        x: parent.width - width; width: r.f * 2.4; height: parent.height
+                        color: spRetroceso.up.pressed ? "#404040" : "black"; border.color: "white"; border.width: 2; radius: r.m * 0.6
+                        opacity: spRetroceso.value < spRetroceso.to ? 1 : 0.4
+                        Text { anchors.centerIn: parent; text: "+"; color: "white"; font.pixelSize: r.f; font.bold: true }
+                    }
+                    Accessible.name: "Escuchar desde " + value + " milisegundos antes del audio movido"
+                }
+                Volumen {
+                    visible: fila.hayClip
+                    etiqueta: "🔊 "
+                    width: fila.width - spRetroceso.width - fila.anchoMonitor - r.m * 2
+                    indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1
+                }
                 Boton {
                     id: bMonitor
-                    width: r.monitoreando ? (parent.width - r.m * 3) * 0.4 : parent.width
-                    texto: r.monitoreando ? "🎧 Monitor: sí" : "🎧 Monitor de la voz"
+                    width: r.monitoreando || fila.hayClip ? r.f * 3.5
+                           : fila.width
+                    texto: r.monitoreando ? "🎧 sí" : (fila.hayClip ? "🎧" : "🎧 Monitor de la voz")
                     propio: r.monitoreando
                     enabled: r.motor !== null
                     descripcion: r.monitoreando ? "Apagar el monitor" : "Escuchar la voz del micrófono por los auriculares"
@@ -1632,8 +1634,9 @@ Item {
                 }
                 Boton { id: bMonM; visible: r.monitoreando; width: r.f * 2.6; texto: "−"; descripcion: "Bajar el volumen del monitor"; onClick: r.volumenMonitor(-0.1) }
                 Rectangle {
+                    id: nivelMon
                     visible: r.monitoreando
-                    width: parent.width - bMonitor.width - bMonM.width - bMonP.width - r.m * 3
+                    width: fila.hayClip ? r.f * 3.2 : fila.width - bMonitor.width - bMonM.width - bMonP.width - r.m * 3
                     height: bMonitor.height
                     color: "black"; border.color: "white"; border.width: 1; radius: r.m * 0.4
                     clip: true
@@ -1644,9 +1647,11 @@ Item {
                         color: r.motor && r.motor.nivel > 0.95 ? r.cRojo : r.cVerde
                     }
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         text: Math.round(cfg.volMonitor * 100) + "%"
                         color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
                         Accessible.ignored: true
                     }
                 }
@@ -2043,6 +2048,7 @@ Item {
         id: vol
         property int indice: -1
         property real valor: 1
+        property string etiqueta: "Volumen "
         width: parent ? parent.width : 100
         spacing: r.m
         Boton { id: bVolM; width: r.f * 3.5; texto: "−"; descripcion: "Bajar el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor - 0.1) }
@@ -2050,7 +2056,7 @@ Item {
             width: parent.width - bVolM.width - bVolP.width - r.m * 2
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignHCenter
-            text: "Volumen " + Math.round(vol.valor * 100) + "%"
+            text: vol.etiqueta + Math.round(vol.valor * 100) + "%"
             color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
             fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
         }
