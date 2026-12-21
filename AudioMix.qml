@@ -192,6 +192,8 @@ Item {
                             duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false })
             r.elegir(id)
             r.cambio()
+            r.grabados.push(id)          // Ctrl+Z lo saca
+            r.rehacer = []               // lo descartado antes ya no se recupera con Ctrl+Y
             lista.positionViewAtEnd()
             r.avisar("Clip guardado en " + r.mmss(inicio))
         }
@@ -541,7 +543,54 @@ Item {
     }
     function pedirBorrar(i) {
         let pid = pistas.get(i).pid
-        pregunta = { texto: "¿Eliminar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Eliminar", si: () => r.borrarPista(r.indice(pid)) }
+        pregunta = { texto: "¿Eliminar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Eliminar", si: () => r.descartar(r.indice(pid)) }
+    }
+    // ---------- Deshacer y rehacer clips ----------
+    // Ctrl+Z saca el último clip grabado; Ctrl+Y lo devuelve. Lo borrado con Supr también vuelve con Ctrl+Y.
+    // El WAV no se borra del celular, así que se puede recuperar.
+    property var grabados: []       // pid de los clips grabados, el último al final
+    property var rehacer: []        // datos de los clips descartados, el último al final
+    function datosClip(i) {
+        let p = pistas.get(i)
+        return { esPista: false, archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada,
+                 sinGrafica: p.sinGrafica, tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
+                 reverb: p.reverb, eq: p.eq, comp: p.comp, afinacion: p.afinacion, eses: p.eses, puerta: p.puerta, doble: p.doble }
+    }
+    function descartar(i) {
+        if (i < 0 || i >= pistas.count) return false
+        if (pistas.get(i).esPista) { borrarPista(i); return true }      // la pista no se guarda para Ctrl+Y
+        let d = datosClip(i)
+        let pila = rehacer.slice(); pila.push(d); rehacer = pila
+        grabados = grabados.filter(x => x !== pistas.get(i).pid)
+        borrarPista(i)
+        return true
+    }
+    function deshacerClip() {
+        if (grabando) return
+        let g = grabados.slice()
+        while (g.length > 0 && indice(g[g.length - 1]) < 0) g.pop()      // los que ya no están
+        if (g.length === 0) { grabados = []; decir("No hay clips grabados para deshacer"); avisar("No hay clips grabados para deshacer", true); return }
+        let i = indice(g[g.length - 1])
+        let t = pistas.get(i).titulo
+        grabados = g
+        descartar(i)
+        avisar("\"" + t + "\" descartado. Ctrl+Y lo devuelve")
+        decir(t + " descartado")
+    }
+    function rehacerClip() {
+        if (grabando || proyecto === "") return
+        if (rehacer.length === 0) { decir("No hay clips para devolver"); avisar("No hay clips para devolver", true); return }
+        let pila = rehacer.slice()
+        let d = pila.pop()
+        rehacer = pila
+        if (!u.fileExist(carpetaDe(proyecto) + "/" + d.archivo)) { avisar("Ya no está el audio de \"" + d.titulo + "\"", true); return }
+        let id = ponerPista(d)
+        let g = grabados.slice(); g.push(id); grabados = g
+        elegir(id)
+        cambio()
+        lista.positionViewAtEnd()
+        avisar("\"" + d.titulo + "\" devuelto en " + mmss(d.inicio))
+        decir(d.titulo + " devuelto")
     }
     function borrarPista(i) {
         if (i < 0) return
@@ -649,6 +698,8 @@ Item {
         track = ({})
         desde = 0
         mezcla = ""
+        grabados = []
+        rehacer = []
     }
     function nuevoProyecto(nombre) {
         if (mandando) { avisar("Esperá a que termine de pasar el proyecto", true); return }
@@ -944,6 +995,16 @@ Item {
         onActivated: apretada()
         onActivatedAmbiguously: apretada()
     }
+    // Supr: eliminar el clip elegido (pregunta antes). Ctrl+Z / Ctrl+Y: deshacer y rehacer clips
+    Tecla { sequence: "Delete"; autoRepeat: false; enabled: r.flechas && !r.escribiendo && !r.grabando
+            onApretada: {
+                let i = r.indiceElegida
+                if (i < 0 || i >= pistas.count) { r.decir("No hay ningún clip elegido"); return }
+                if (pistas.get(i).esPista) { r.decir("La pista no se borra con Suprimir"); r.avisar("La pista no se borra con Suprimir", true); return }
+                r.pedirBorrar(i)
+            } }
+    Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacerClip() }
+    Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerClip() }
     Tecla { sequence: "Left"; onApretada: r.costado(-100) }
     Tecla { sequence: "Right"; onApretada: r.costado(100) }
     Tecla { sequence: "Ctrl+Left"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, -1); else r.costado(-500) }
