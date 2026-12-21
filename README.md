@@ -73,6 +73,9 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen la pista o pasan a otra (ver abajo) |
 
+Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
+desde donde se hizo clic.
+
 Después de correr un audio suena todo desde un poco antes de donde empieza, según **Escuchar desde antes (ms)**.
 
 Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **Recuperar lo borrado**, y también
@@ -86,6 +89,13 @@ Si no hay nada elegido, la primera flecha elige la pista. Con una voz elegida, l
 arriba o de abajo. Hace falta wsrun **1.6** o más nuevo.
 
 **−**, **Todo** y **+** cambian el zoom. Arrastrar una pista desplaza la canción.
+
+## Monitor de la voz
+
+**🎧 Monitor de la voz** hace que lo que entra por el micrófono salga por los auriculares, también mientras
+suena la pista y mientras se graba. Al prenderlo aparecen **−** y **+** para su volumen (queda guardado) y una
+barra con lo que entra. Conviene usarlo con **auriculares**: con el parlante, acopla. Con Bluetooth la voz llega
+tarde, y eso molesta para cantar. Al salir de la app se apaga. Hace falta el plugin de audio **1.8.0**.
 
 ## Sincronización
 

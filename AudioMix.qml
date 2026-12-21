@@ -76,7 +76,8 @@ Item {
         property string autor: ""
         property string album: ""
         property string genero: ""
-        property string salida: ""      // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
+        property string salida: ""
+        property real volMonitor: 0.8      // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
         id: cfgWsrun
@@ -215,6 +216,7 @@ Item {
             if (Qt.application.state !== Qt.ApplicationSuspended) return
             if (r.sonando) r.motor.detener()
             if (r.oyendo) r.oido.pausar()
+            if (r.monitoreando) r.motor.monitor = false
             r.guardarLocal()
         }
     }
@@ -328,6 +330,14 @@ Item {
         if (grabando || i < 0 || i >= pistas.count) return
         moverA(i, inicio)
         escuchar(pistas.get(i).pid)
+    }
+    function reproducirDesde(ms) {
+        if (!motor || grabando) return
+        escucharPronto.stop()
+        sonarAlCargar = 0
+        irA(ms)
+        puntoInicio = motor.posicion
+        if (!sonando) motor.reproducir()
     }
     function escuchar(pid) { movida = pid; escucharPronto.restart() }
     function escucharMovida() {
@@ -858,6 +868,20 @@ Item {
         let o = motor.salidas().find(x => x.clave === cfg.salida)
         if (o) ponerSalida(o.id)
     }
+    // ---------- Monitor de la voz ----------
+    readonly property bool monitoreando: motor !== null && motor.monitor === true
+    function monitor() {
+        if (!motor) return
+        if (typeof motor.monitor === "undefined") { actualizarPlugin("1.8.0", "monitorear la voz"); return }
+        motor.volumenMonitor = cfg.volMonitor
+        motor.monitor = !motor.monitor
+        Qt.callLater(() => r.decir(r.monitoreando ? "Monitor prendido. Usá auriculares para que no acople" : "Monitor apagado"))
+    }
+    function volumenMonitor(d) {
+        cfg.volMonitor = Math.round(Math.max(0, Math.min(2, cfg.volMonitor + d)) * 10) / 10
+        if (monitoreando) motor.volumenMonitor = cfg.volMonitor
+        if (typeof accesibilidad !== "undefined") accesibilidad.anunciar("Monitor " + Math.round(cfg.volMonitor * 100) + "%")
+    }
     function moverMarcador(ms) { irA(Math.min(pos + ms, motor.duracion)) }
     // Espacio: reproducir y pausar en cualquier pantalla, salvo al escribir en un campo
     readonly property bool escribiendo: cNombre.activeFocus || cTitulo.activeFocus || cLocal.activeFocus
@@ -1138,7 +1162,10 @@ Item {
     }
 
     // Atrás: cierra lo que esté abierto; al salir no se pierde nada
+    // Android a veces convierte el clic derecho del mouse en Atrás: ese no cuenta
+    property real ultimoDerecho: 0
     function pedirSalir() {
+        if (Date.now() - ultimoDerecho < 600) return
         if (pregunta) pregunta = null
         else if (opciones !== 0) opciones = 0
         else if (panel === "subir") panel = "audios"
@@ -1358,13 +1385,22 @@ Item {
                             property real valor0: 0
                             property bool mueve: false
                             property bool arrastra: false
+                            property bool soloSonar: false      // clic derecho o Ctrl+clic: solo reproduce
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPressed: (e) => {
                                 x0 = e.x; arrastra = false
+                                soloSonar = e.button === Qt.RightButton || (e.modifiers & Qt.ControlModifier)
+                                if (e.button === Qt.RightButton) {       // desde el comienzo de este audio
+                                    r.ultimoDerecho = Date.now()
+                                    r.reproducirDesde(inicio)
+                                }
+                                if (soloSonar) return
                                 let xa = (inicio - r.desde) * r.pxMs
                                 mueve = fila.esElegida && !esPista && !r.grabando && e.x >= xa - r.f && e.x <= xa + duracion * r.pxMs + r.f
                                 valor0 = mueve ? inicio : r.desde
                             }
                             onPositionChanged: (e) => {
+                                if (soloSonar) return
                                 if (!arrastra && Math.abs(e.x - x0) < r.f * 0.5) return
                                 if (!arrastra) { arrastra = true; preventStealing = true; x0 = e.x }
                                 let d = (e.x - x0) / r.pxMs
@@ -1373,6 +1409,10 @@ Item {
                             }
                             onReleased: (e) => {
                                 preventStealing = false
+                                if (soloSonar) {
+                                    if (e.button !== Qt.RightButton) r.reproducirDesde(r.desde + e.x / r.pxMs)   // Ctrl+clic: desde ahí
+                                    return
+                                }
                                 if (arrastra) {
                                     if (mueve && inicio !== valor0) {
                                         r.avisar(titulo + " movida de " + r.mmss(valor0, 2) + " a " + r.mmss(inicio, 2))
@@ -1496,6 +1536,41 @@ Item {
                     }
                     Volumen { indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1 }
                 }
+            }
+            // Monitor: la voz por los auriculares mientras se canta
+            Row {
+                width: parent.width
+                spacing: r.m
+                Boton {
+                    id: bMonitor
+                    width: r.monitoreando ? (parent.width - r.m * 3) * 0.4 : parent.width
+                    texto: r.monitoreando ? "🎧 Monitor: sí" : "🎧 Monitor de la voz"
+                    propio: r.monitoreando
+                    enabled: r.motor !== null
+                    descripcion: r.monitoreando ? "Apagar el monitor" : "Escuchar la voz del micrófono por los auriculares"
+                    onClick: r.monitor()
+                }
+                Boton { id: bMonM; visible: r.monitoreando; width: r.f * 2.6; texto: "−"; descripcion: "Bajar el volumen del monitor"; onClick: r.volumenMonitor(-0.1) }
+                Rectangle {
+                    visible: r.monitoreando
+                    width: parent.width - bMonitor.width - bMonM.width - bMonP.width - r.m * 3
+                    height: bMonitor.height
+                    color: "black"; border.color: "white"; border.width: 1; radius: r.m * 0.4
+                    clip: true
+                    Rectangle {        // lo que entra por el micrófono
+                        anchors.bottom: parent.bottom
+                        height: parent.height * 0.25
+                        width: parent.width * Math.sqrt(r.motor ? r.motor.nivel : 0)
+                        color: r.motor && r.motor.nivel > 0.95 ? r.cRojo : r.cVerde
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: Math.round(cfg.volMonitor * 100) + "%"
+                        color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
+                        Accessible.ignored: true
+                    }
+                }
+                Boton { id: bMonP; visible: r.monitoreando; width: r.f * 2.6; texto: "+"; descripcion: "Subir el volumen del monitor"; onClick: r.volumenMonitor(0.1) }
             }
             Row {
                 width: parent.width
