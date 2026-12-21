@@ -601,8 +601,21 @@ Item {
         escucharPronto.stop()
         if (sonando) { motor.pausar(); return }
         if (pistas.count === 0) { panel = "audios"; return }
-        puntoInicio = pos >= motor.duracion ? 0 : pos
+        if (caliente >= 0) motor.ir(Math.round(caliente))           // con cabezal caliente, desde ahí
+        puntoInicio = caliente >= 0 ? Math.round(caliente) : (pos >= motor.duracion ? 0 : pos)
         motor.reproducir()
+    }
+    // ---------- Cabezal caliente ----------
+    // Ctrl+clic en el escenario lo pone (línea roja); otro Ctrl+clic lo saca. Mientras está,
+    // la reproducción y la grabación empiezan en él y no en el marcador común.
+    property real caliente: -1
+    readonly property int inicioGrabar: caliente >= 0 ? Math.round(caliente) : pos
+    function alternarCaliente(ms) {
+        if (grabando || !motor) return
+        if (caliente >= 0) { caliente = -1; decir("Cabezal caliente sacado"); avisar("Cabezal caliente sacado"); return }
+        caliente = Math.max(0, Math.round(ms))
+        decir("Cabezal caliente en " + mmss(caliente))
+        avisar("Cabezal caliente en " + mmss(caliente, 2) + ". Grabar y reproducir empiezan ahí")
     }
     function grabarODetener() {
         if (grabando) { motor.detener(); return }
@@ -610,6 +623,7 @@ Item {
         elegir(0)
         escucharPronto.stop()
         try { accesibilidad.callar() } catch (e) {}     // que la voz no se meta en el micrófono
+        if (caliente >= 0) { if (sonando) motor.pausar(); motor.ir(Math.round(caliente)) }     // graba desde el cabezal caliente
         let d = new Date()
         motor.grabar(carpetaDe(proyecto) + "/voz_" + Qt.formatDateTime(d, "yyyy-MM-dd_HH-mm-ss") + "_" + (d.getTime() % 1000) + ".wav")
     }
@@ -758,6 +772,7 @@ Item {
         track = ({})
         desde = 0
         mezcla = ""
+        caliente = -1
         historial = []
         futuros = []
         grupoCambios.stop()
@@ -1756,6 +1771,21 @@ Item {
                 }
             }
 
+            // Cabezal caliente (Ctrl+clic): línea roja con un triángulo arriba
+            Item {
+                x: (r.caliente - r.desde) * r.pxMs
+                width: 1; height: parent.height
+                visible: r.caliente >= 0 && x > -r.f && x < parent.width + r.f
+                z: 40
+                Rectangle { x: -width / 2; width: Math.max(3, r.f * 0.15); height: parent.height; color: r.cRojo }
+                Rectangle {
+                    x: -width / 2; y: -height / 2
+                    width: r.f * 0.9; height: width; rotation: 45
+                    color: r.cRojo
+                }
+                Accessible.role: Accessible.StaticText
+                Accessible.name: "Cabezal caliente en " + r.mmss(Math.max(0, r.caliente))
+            }
             // Marcador de posición
             Rectangle {
                 x: (r.pos - r.desde) * r.pxMs - width / 2
@@ -1770,13 +1800,17 @@ Item {
             MouseArea {
                 anchors.fill: parent
                 z: 50
-                acceptedButtons: Qt.RightButton
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 property real x0: 0
                 property real desde0: 0
                 property bool panea: false
                 onWheel: (w) => r.ruedaZoom(w)
                 onPressed: (e) => {
                     if (!r.conCtrl(e)) { e.accepted = false; return }
+                    if (e.button === Qt.LeftButton) {          // Ctrl+clic: pone o saca el cabezal caliente
+                        r.alternarCaliente(r.desde + e.x / r.pxMs)
+                        return
+                    }
                     panea = true
                     r.ultimoDerecho = Date.now()
                     x0 = e.x; desde0 = r.desde
@@ -1915,7 +1949,7 @@ Item {
                     id: bGrabar
                     width: parent.a * 0.15; height: r.f * 3.2
                     texto: ""; rojo: true
-                    descripcion: r.grabando ? "Terminar el clip" : "Grabar un clip desde " + r.mmss(r.pos)
+                    descripcion: r.grabando ? "Terminar el clip" : "Grabar un clip desde " + r.mmss(r.inicioGrabar)
                     onClick: r.grabarODetener()
                     Rectangle {
                         anchors.centerIn: parent
@@ -1923,7 +1957,7 @@ Item {
                         radius: r.grabando ? width * 0.12 : width / 2
                         color: r.cRojo
                     }
-                    Accessible.name: r.grabando ? "Parar: terminar el clip" : "Grabar un clip desde " + r.mmss(r.pos)
+                    Accessible.name: r.grabando ? "Parar: terminar el clip" : "Grabar un clip desde " + r.mmss(r.inicioGrabar)
                 }
                 Boton { width: parent.a * 0.13; height: r.f * 3.2; texto: "+5 s"; descripcion: "Adelante 5 segundos"; enabled: parent.libre; onClick: r.irA(Math.min(r.pos + 5000, r.motor.duracion)) }
                 Boton {

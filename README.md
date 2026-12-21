@@ -95,8 +95,8 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + A** | Cambia entre la GUI **simple** y la **avanzada** (queda guardado). La avanzada muestra además el cuadro de **ms** y el monitor de la voz 🎧 |
 | **Ctrl + C** | Captura toda la pantalla de audio-mix y pregunta si compartir la imagen (WhatsApp, Drive…) |
 
-Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
-desde donde se hizo clic. **Ctrl + rueda** en cualquier lugar del escenario (pistas, clips, regla o el espacio vacío) acerca o aleja (el momento
+Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** pone o saca el
+**cabezal caliente** (ver abajo). **Ctrl + rueda** en cualquier lugar del escenario (pistas, clips, regla o el espacio vacío) acerca o aleja (el momento
 que está bajo el mouse queda en su lugar), y **Ctrl + botón derecho** apretado y arrastrando corre todo el
 escenario hacia los costados.
 
@@ -114,6 +114,13 @@ puesta, con el mismo volumen; si estaba sonando, sigue sonando. Los clips no se 
 **1.6** o más nuevo.
 
 **−**, **Todo** y **+** cambian el zoom. Arrastrar una pista desplaza la canción.
+
+## Cabezal caliente
+
+**Ctrl + clic** en cualquier lugar del escenario pone una **línea roja**, el cabezal caliente. Otro **Ctrl + clic**
+lo saca. Mientras está, **▶** y **grabar** (también **Ctrl + G**) empiezan siempre desde ahí y no desde el
+marcador común; así se puede repetir una toma desde el mismo lugar las veces que haga falta. Sin cabezal
+caliente, todo empieza donde está el marcador, como siempre.
 
 ## Monitor de la voz
 
