@@ -12,6 +12,13 @@ guardan en el celular y en la PC.
 - **En la PC**, [wsrun](https://github.com/nextsigner/wsrun) **1.4** o más nuevo (se actualiza solo).
   La clave y la IP se toman de wsrungui si ya estaban cargadas ahí; si no, se ponen en ☰ → Ajustes.
 
+## Ícono en el escritorio
+
+Cada vez que se abre, audio-mix revisa si su ícono (**logo.png**) está en la pantalla de inicio de
+Android. Si no está, porque nunca se creó o porque se borró, Android pide agregarlo. El ícono abre Runik
+actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
+[Releases](https://github.com/nextsigner/runik/releases).
+
 ## Uso
 
 1. **☰ → Nuevo proyecto**, y un nombre.

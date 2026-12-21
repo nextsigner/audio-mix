@@ -1232,7 +1232,36 @@ Item {
     function orientacion(o) {
         if (typeof dispositivo !== "undefined" && typeof dispositivo.orientacion === "function") dispositivo.orientacion(o)
     }
-    Component.onCompleted: { orientacion("vertical"); r.forceActiveFocus(); Qt.callLater(cargarPlugin) }
+    Component.onCompleted: { orientacion("vertical"); r.forceActiveFocus(); Qt.callLater(cargarPlugin); tIconoEscritorio.start() }
+
+    // ---------- Ícono en el escritorio de Android ----------
+    // Cada vez que arranca la app revisa si ya hay un ícono de audio-mix en la pantalla
+    // de inicio. Si no está (nunca se creó o lo borraron), pide crearlo con logo.png.
+    // El ícono abre Runik actualizando la app desde GitHub (git=...).
+    Timer {
+        id: tIconoEscritorio
+        interval: 3000
+        repeat: false
+        onTriggered: r.revisarIconoEscritorio()
+    }
+    function revisarIconoEscritorio() {
+        if (Qt.platform.os !== "android") return
+        try {
+            if (typeof u.runikDesktopShortcutExists !== "function" || typeof u.createRunikDesktopShortcut !== "function") {
+                console.log("audio-mix: esta versión de Runik no permite crear íconos de escritorio")
+                return
+            }
+            if (u.runikDesktopShortcutExists("audio-mix")) return
+            // Android lee el ícono mejor desde la carpeta interna de Runik: se copia ahí
+            let origen = String(Qt.resolvedUrl("logo.png")).replace(/^file:\/\//, "")
+            let icono = String(u.getPath(4)) + "/logo_audio-mix.png"
+            if (!u.fileExist(origen) || !u.cpFile(origen, icono)) icono = origen
+            u.createRunikDesktopShortcut("runik_audio-mix", "Audio Mix",
+                                         "git=https://github.com/nextsigner/audio-mix", icono)
+        } catch (e) {
+            console.log("audio-mix: no se pudo revisar/crear el ícono: " + e)
+        }
+    }
     Component.onDestruction: if (motor) { if (grabando) motor.detener(); guardarLocal() }
 
     // ================= Interfaz =================
