@@ -1,7 +1,7 @@
 # audio-mix
 
 App QML para [Runik](https://github.com/nextsigner/runik) para armar demos de canciones: una **pista**
-fija arriba y, abajo, las **voces** que se van grabando, apiladas como en Audacity. Los proyectos se
+fija arriba y, abajo, los **clips** de voz que se van grabando, apilados como en Audacity. Los proyectos se
 guardan en el celular y en la PC.
 
 ## Qué hace falta
@@ -16,19 +16,19 @@ guardan en el celular y en la PC.
 
 1. **☰ → Nuevo proyecto**, y un nombre.
 2. En **Audios** están los de la PC y los del celular. Los de la PC se bajan con **⬇ Bajar al celular**.
-   Después, **Usar de pista** o **Poner de voz** (la voz queda donde está el marcador).
+   Después, **Usar de pista** o **Poner de clip** (el clip queda donde está el marcador).
    **▶ Escuchar** lo reproduce antes de decidir, con pausa (también con **Espacio**) y saltos de 10 segundos; si
    está solo en la PC, primero lo baja.
    Para sumar a la PC un audio que está en las descargas del celular: **⬆ Subir uno de Descargas**. Queda en
    la lista de la PC, listo para usar de pista. Solo se trabaja con archivos **mp3 y wav**.
 3. Mover el **marcador** tocando la regla o una pista, o con -5 s y +5 s.
-4. **● GRABAR**: suena la pista desde el marcador y se graba la voz. Con **■ PARAR**, la voz aparece
+4. **● GRABAR**: suena la pista desde el marcador y se graba un clip. Con **■ PARAR**, el clip aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
-5. Tocar un audio lo **elige**, y la app dice su nombre. Para **sincronizar** una voz elegida se la arrastra con
+5. Tocar un audio lo **elige**, y la app dice su nombre. Para **sincronizar** un clip elegido se la arrastra con
    el dedo o se la corre con las flechas del teclado. Después de moverla, el marcador se pone un poco antes de
    donde empieza y suena todo: **Escuchar desde antes (ms)**, abajo, dice cuánto antes (de 50 a 1000 ms; al
    principio 500). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
-6. **Guardar** manda el proyecto a la PC: la pista, las voces y la posición de cada una. Queda en
+6. **Guardar** manda el proyecto a la PC: la pista, los clips y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
 7. **Crear track**, al lado de GRABAR, une todas las pistas en un solo **mp3** (192 kbps, en `mezclas/`). Antes
    pide el **nombre del archivo** y los datos del mp3: **nombre de la pista, autor, número de track, álbum,
@@ -39,13 +39,20 @@ guardan en el celular y en la PC.
 
 El botón **Suena ☰** (o **Callada ☰**) de cada audio abre sus opciones: callarlo, volumen, subirlo o bajarlo
 de lugar (la pista queda siempre arriba), **cambiarle el nombre**, **mostrarlo sin gráfica** (un rectángulo liso
-y angosto: rojo para la pista y de otro color para cada voz) y eliminarlo del proyecto. El nombre puesto a mano
+y angosto: rojo para la pista y de otro color para cada clip) y eliminarlo del proyecto. El nombre puesto a mano
 queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuelve el automático.
 
-### Efectos de las voces
+### Unir clips
 
-En las opciones de una voz (☰) hay efectos pensados para canciones, cada uno con **No** y niveles del
-**1** (suave) al **5** (fuerte). Al cambiar uno, suena la voz para escuchar cómo quedó. Se aplican en este orden:
+En las opciones de un clip (☰), **⤒ Unir arriba** y **⤓ Unir abajo** lo juntan con el clip de arriba o el de
+abajo en un solo audio, cada parte en su lugar y con su volumen, sus efectos y sus cortes. El audio unido
+reemplaza al otro clip (con su nombre y su color). Antes pregunta qué hacer con el clip que se movió:
+**Unir y borrar** o **Unir y conservar**. Hace falta el plugin de audio **1.9.0**.
+
+### Efectos de los clips
+
+En las opciones de un clip (☰) hay efectos pensados para canciones, cada uno con **No** y niveles del
+**1** (suave) al **5** (fuerte). Al cambiar uno, suena el clip para escuchar cómo quedó. Se aplican en este orden:
 
 - **Puerta de ruido**: calla el ruido de fondo y las respiraciones entre frases.
 - **Afinación**: lleva cada nota a la más cercana de las 12. Del 1, que corrige apenas y despacio (natural), al
@@ -66,12 +73,13 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | Teclas | Qué hacen |
 |---|---|
 | **Espacio** | Reproducir y pausar, en cualquier pantalla (salvo al escribir en un campo) |
-| **←** **→** | Corren 100 ms el audio elegido, sea la pista o una voz |
+| **←** **→** | Corren 100 ms el audio elegido, sea la pista o un clip |
 | **Ctrl + ←** **→** | Lo corren 500 ms |
 | **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
 | **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
-| **↑** **↓** | Eligen la pista o pasan a otra (ver abajo) |
+| **↑** **↓** | Eligen el audio de arriba o el de abajo, de a uno |
+| **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
 
 Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
 desde donde se hizo clic.
@@ -81,12 +89,13 @@ Después de correr un audio suena todo desde un poco antes de donde empieza, seg
 Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **Recuperar lo borrado**, y también
 **✂ Izquierda** y **✂ Derecha** para cortar sin teclado. Hace falta el plugin de audio **1.2.0**.
 
-Con la **pista** elegida (en amarillo), las teclas **↑** y **↓** pasan por los audios mp3 y wav de la
-carpeta `audio-mix/pistas` de wsrun, en orden alfabético. Al frenar en una, se baja (solo la primera vez)
-y queda puesta, con el mismo volumen; si estaba sonando, sigue sonando. Las voces no se tocan.
+**↑** y **↓** eligen de a un audio por vez, la pista arriba de todo y los clips debajo, y dicen su nombre. Sin
+nada elegido, **↓** elige la pista y **↑** el último clip.
 
-Si no hay nada elegido, la primera flecha elige la pista. Con una voz elegida, las flechas van al audio de
-arriba o de abajo. Hace falta wsrun **1.6** o más nuevo.
+**Ctrl + ↑** y **Ctrl + ↓** cambian la canción de la pista por otra de los audios mp3 y wav de la carpeta
+`audio-mix/pistas` de wsrun, en orden alfabético. Al frenar en una, se baja (solo la primera vez) y queda
+puesta, con el mismo volumen; si estaba sonando, sigue sonando. Los clips no se tocan. Hace falta wsrun
+**1.6** o más nuevo.
 
 **−**, **Todo** y **+** cambian el zoom. Arrastrar una pista desplaza la canción.
 
@@ -103,7 +112,7 @@ Todas las pistas salen de un solo mezclador en C++: no se corren entre sí. Al g
 que tarda el celular en sacar y en tomar el sonido, y lo descuenta de la voz.
 
 - Conviene usar **auriculares con cable**: con el parlante, la pista se mete en el micrófono.
-- Con auriculares **Bluetooth** el retraso puede no medirse bien. Si todas las voces quedan atrasadas lo
+- Con auriculares **Bluetooth** el retraso puede no medirse bien. Si todos los clips quedan atrasados lo
   mismo, cargar esos milisegundos en ☰ → Ajustes y las nuevas salen corregidas.
 - Runik tiene que quedar a la vista mientras graba.
 
@@ -118,7 +127,7 @@ internet**, ngrok tiene que apuntar al puerto 8766 en lugar del 8770: wsrun pasa
 
 En el celular, en `Documents/audio-mix`:
 
-- `proyectos/<nombre>/`: `proyecto.json`, la pista y las voces (WAV). Se guarda solo con cada cambio.
+- `proyectos/<nombre>/`: `proyecto.json`, la pista y los clips (WAV). Se guarda solo con cada cambio.
 - `audios/`: lo bajado de la PC.
 - `pistas/`: las pistas bajadas al pasar con las flechas.
 - `mezclas/`: las demos exportadas.
@@ -138,7 +147,7 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
 }
 ```
 
-`inicio`, `corte` (lo borrado al comienzo) y `largo` (lo que suena; 0 = hasta el final) están en milisegundos. Sacar una voz del proyecto no borra su archivo.
+`inicio`, `corte` (lo borrado al comienzo) y `largo` (lo que suena; 0 = hasta el final) están en milisegundos. Sacar un clip del proyecto no borra su archivo.
 
 Código: `main.qml` (arranque; si algo falla muestra el error), `AudioMix.qml` (la app), `Servidor.qml`
 (conexión con wsrun) y `Onda.qml` (dibujo de la onda).

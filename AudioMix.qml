@@ -159,6 +159,7 @@ Item {
     }
     Connections {
         target: r.motor
+        function onUnida(archivo, inicio, ok) { r.unido(ok, inicio) }
         function onProcesada(id, duracion) {
             let i = r.indice(id)
             if (i < 0) return
@@ -191,7 +192,7 @@ Item {
             r.elegir(id)
             r.cambio()
             lista.positionViewAtEnd()
-            r.avisar("Voz guardada en " + r.mmss(inicio))
+            r.avisar("Clip guardado en " + r.mmss(inicio))
         }
         function onTerminada() { r.irA(r.puntoInicio) }
         function onFallo(error) { r.avisar(error, true) }
@@ -261,10 +262,10 @@ Item {
     function tituloVoz() {
         let n = 0
         for (let i = 0; i < pistas.count; i++) {
-            let k = /^Voz (\d+)$/.exec(pistas.get(i).titulo)
+            let k = /^(?:Voz|Clip) (\d+)$/.exec(pistas.get(i).titulo)
             if (k) n = Math.max(n, parseInt(k[1]))
         }
-        return "Voz " + (n + 1)
+        return "Clip " + (n + 1)
     }
     function sinExtension(n) { return String(n).replace(/\.[^.]+$/, "") }
     function limpiarNombre(n) {
@@ -451,6 +452,56 @@ Item {
         let p = pistas.get(i)
         if (puedeCortar()) motor.recortar(p.pid, p.corte, p.largo > 0 ? p.corte + p.largo : -1)
         cambio()
+    }
+    // ---------- Unir un clip con el de arriba o el de abajo ----------
+    // Se arma un audio nuevo con los dos, cada uno en su lugar, que reemplaza al otro clip.
+    // El clip que se movió se borra o queda, según se elija.
+    function puedeUnir(i, lado) {
+        let j = i + lado
+        return i >= 0 && j >= 0 && j < pistas.count && !pistas.get(i).esPista && !pistas.get(j).esPista
+               && pistas.get(i).leida && pistas.get(j).leida
+    }
+    property var uniendo: null          // {pid, otro, borrar, archivo}
+    function pedirUnir(i, lado) {
+        if (!puedeUnir(i, lado) || grabando || uniendo) return
+        if (typeof motor.unir !== "function") { actualizarPlugin("1.9.0", "unir clips"); return }
+        let p = pistas.get(i), q = pistas.get(i + lado)
+        let pid = p.pid, otro = q.pid
+        let texto = "Unir \"" + p.titulo + "\" con \"" + q.titulo + "\" (el de " + (lado < 0 ? "arriba" : "abajo") + "). ¿Y \"" + p.titulo + "\"?"
+        pregunta = { texto: texto, boton: "Unir y borrar \"" + p.titulo + "\"", si: () => r.unir(pid, otro, true),
+                     boton2: "Unir y conservar \"" + p.titulo + "\"", si2: () => r.unir(pid, otro, false) }
+        decir(texto)
+    }
+    function unir(pid, otro, borrar) {
+        if (indice(pid) < 0 || indice(otro) < 0 || !motor) return
+        if (sonando) motor.pausar()
+        let d = new Date()
+        let archivo = "union_" + Qt.formatDateTime(d, "yyyy-MM-dd_HH-mm-ss") + "_" + (d.getTime() % 1000) + ".wav"
+        uniendo = { pid: pid, otro: otro, borrar: borrar, archivo: archivo }
+        motor.unir(otro, pid, carpetaDe(proyecto) + "/" + archivo)
+    }
+    function unido(ok, inicio) {
+        let u2 = uniendo
+        uniendo = null
+        if (!u2) return
+        let j = indice(u2.otro)
+        if (!ok || j < 0) { avisar("No se pudieron unir los clips", true); return }
+        let q = pistas.get(j)
+        // El nuevo ocupa el lugar del otro clip, con su nombre y su color. Volumen y efectos ya van adentro
+        let nuevo = { esPista: false, titulo: q.titulo, nombreFijo: q.nombreFijo, tinte: q.tinte, sinGrafica: q.sinGrafica,
+                      archivo: u2.archivo, origen: u2.archivo, inicio: inicio, volumen: 1 }
+        motor.quitar(q.pid)
+        pistas.remove(j)
+        let id = ponerPista(nuevo)
+        pistas.move(pistas.count - 1, j, 1)
+        if (u2.borrar) {
+            let i = indice(u2.pid)
+            if (i >= 0) { motor.quitar(u2.pid); pistas.remove(i) }
+        }
+        seleccionar(id)
+        lista.positionViewAtIndex(indice(id), ListView.Contain)
+        cambio()
+        decir("Clips unidos" + (u2.borrar ? "" : ". El otro quedó como estaba"))
     }
     function cambiarVolumen(i, v) {
         if (i < 0 || i >= pistas.count) return
@@ -832,6 +883,9 @@ Item {
                                     && mezcla === "" && proyecto !== "" && !grabando
     Shortcut { sequence: "Up"; enabled: r.flechas; onActivated: r.flecha(-1); onActivatedAmbiguously: r.flecha(-1) }
     Shortcut { sequence: "Down"; enabled: r.flechas; onActivated: r.flecha(1); onActivatedAmbiguously: r.flecha(1) }
+    // Ctrl + ↑ ↓: otra canción para la pista, de las de audio-mix/pistas de wsrun
+    Shortcut { sequence: "Ctrl+Up"; enabled: r.flechas; onActivated: r.pasarPista(-1); onActivatedAmbiguously: r.pasarPista(-1) }
+    Shortcut { sequence: "Ctrl+Down"; enabled: r.flechas; onActivated: r.pasarPista(1); onActivatedAmbiguously: r.pasarPista(1) }
     // A los costados: el audio elegido se corre 100 ms, o 500 con Ctrl. Con Ctrl+Shift se mueve
     // el marcador, y con Ctrl+Tab se borra lo que hay de un lado del marcador.
     component Tecla: Shortcut {
@@ -897,10 +951,13 @@ Item {
     Tecla { sequence: "Return"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(true) }
     Tecla { sequence: "Enter"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(true) }
     Tecla { sequence: "Escape"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(false) }
+    // si: true = el primer botón, 2 = el segundo (si hay), false = no
     function contestar(si) {
         let p = pregunta
         pregunta = null
-        if (si && p) p.si()
+        if (!p) return
+        if (si === 2 && p.si2) p.si2()
+        else if (si === true) p.si()
     }
     // Tab no es un modificador para Qt: se anota acá mientras está apretada
     property bool tabApretada: false
@@ -913,19 +970,13 @@ Item {
     function costado(ms) {
         if (indiceElegida >= 0 && indiceElegida < pistas.count) moverYEscuchar(indiceElegida, pistas.get(indiceElegida).inicio + ms)
     }
+    // ↑ ↓: eligen de a un audio por vez (la pista está arriba de todo)
     function flecha(d) {
-        if (hayPista && indiceElegida !== 0) {
-            let i = indiceElegida < 0 ? 0 : Math.max(0, Math.min(pistas.count - 1, indiceElegida + d))
-            seleccionar(pistas.get(i).pid)
-            lista.positionViewAtIndex(i, ListView.Contain)
-            return
-        }
-        if (!hayPista && indiceElegida >= 0) {
-            let i = indiceElegida + d
-            if (i >= 0) { if (i < pistas.count) { seleccionar(pistas.get(i).pid); lista.positionViewAtIndex(i, ListView.Contain) } return }
-            elegir(0)
-        }
-        pasarPista(d)
+        if (pistas.count === 0) { if (d !== 0) pasarPista(d); return }
+        let i = indiceElegida < 0 ? (d > 0 ? 0 : pistas.count - 1) : indiceElegida + d
+        if (i < 0 || i >= pistas.count) { decir(d < 0 ? "Ya estás en el primero" : "Ya estás en el último"); return }
+        seleccionar(pistas.get(i).pid)
+        lista.positionViewAtIndex(i, ListView.Contain)
     }
     function pasarPista(d) {
         if (mandando) { avisar("Esperá a que termine de pasar el proyecto", true); return }
@@ -1596,7 +1647,7 @@ Item {
                 Boton {
                     width: (parent.width - r.m * 2) * 0.4; height: r.f * 3.2
                     texto: r.grabando ? "■ PARAR" : "● GRABAR"; tam: 1.2; rojo: true
-                    descripcion: r.grabando ? "Terminar la voz" : "Grabar una voz desde " + r.mmss(r.pos)
+                    descripcion: r.grabando ? "Terminar el clip" : "Grabar un clip desde " + r.mmss(r.pos)
                     onClick: r.grabarODetener()
                 }
                 Boton {
@@ -1636,6 +1687,13 @@ Item {
                 visible: pOpciones.p !== null && (pOpciones.p.corte > 0 || pOpciones.p.largo > 0)
                 width: parent.width; texto: "Recuperar lo borrado"
                 onClick: { let i = pOpciones.i; r.opciones = 0; r.recuperar(i) }
+            }
+            Row {
+                visible: pOpciones.p !== null && !pOpciones.p.esPista
+                width: parent.width
+                spacing: r.m
+                Boton { width: (parent.width - r.m) / 2; texto: "⤒ Unir arriba"; descripcion: "Unir con el clip de arriba"; enabled: r.puedeUnir(pOpciones.i, -1); onClick: { let i = pOpciones.i; r.opciones = 0; r.pedirUnir(i, -1) } }
+                Boton { width: (parent.width - r.m) / 2; texto: "⤓ Unir abajo"; descripcion: "Unir con el clip de abajo"; enabled: r.puedeUnir(pOpciones.i, 1); onClick: { let i = pOpciones.i; r.opciones = 0; r.pedirUnir(i, 1) } }
             }
             Boton { width: parent.width; texto: "Cambiar nombre"; onClick: { r.opciones = 0; r.panel = "nombre" } }
             // Efectos (solo voces): 0 apagado, 1 suave … 5 fuerte
@@ -1770,8 +1828,8 @@ Item {
             Campo { id: cInternet; placeholderText: "https://….ngrok-free.dev"; Accessible.name: "Dirección de ngrok" }
             Etiqueta { text: "Clave de wsrun" }
             Campo { id: cClave; Accessible.name: "Clave de wsrun" }
-            Etiqueta { text: "Adelantar siempre las voces nuevas (ms). Solo si quedan atrasadas, por ejemplo con auriculares Bluetooth." }
-            Campo { id: cAjuste; inputMethodHints: Qt.ImhFormattedNumbersOnly; Accessible.name: "Milisegundos que se adelantan las voces nuevas" }
+            Etiqueta { text: "Adelantar siempre los clips nuevos (ms). Solo si quedan atrasadas, por ejemplo con auriculares Bluetooth." }
+            Campo { id: cAjuste; inputMethodHints: Qt.ImhFormattedNumbersOnly; Accessible.name: "Milisegundos que se adelantan los clips nuevos" }
             Boton {
                 width: parent.width; propio: true; texto: "Guardar"
                 onClick: {
@@ -1862,7 +1920,7 @@ Item {
                     width: parent.width
                     spacing: r.m
                     Boton { width: (parent.width - r.m) / 2; propio: true; texto: "Usar de pista"; descripcion: r.sinExtension(modelData.nombre); onClick: r.usarComoPista(fa.ruta) }
-                    Boton { width: (parent.width - r.m) / 2; texto: "Poner de voz"; descripcion: "En " + r.mmss(r.pos) + ": " + r.sinExtension(modelData.nombre); onClick: r.usarAudio(fa.ruta, false) }
+                    Boton { width: (parent.width - r.m) / 2; texto: "Poner de clip"; descripcion: "En " + r.mmss(r.pos) + ": " + r.sinExtension(modelData.nombre); onClick: r.usarAudio(fa.ruta, false) }
                 }
                 Boton {
                     visible: fa.ruta === ""
@@ -1877,7 +1935,7 @@ Item {
     }
     function usarComoPista(ruta) {
         if (!hayPista) { usarAudio(ruta, true); return }
-        pregunta = { texto: "¿Cambiar la pista? Las voces quedan como están.", boton: "Cambiar", si: () => r.usarAudio(ruta, true) }
+        pregunta = { texto: "¿Cambiar la pista? Los clips quedan como están.", boton: "Cambiar", si: () => r.usarAudio(ruta, true) }
     }
 
     // ================= Abrir proyecto =================
@@ -1913,7 +1971,8 @@ Item {
             spacing: r.m
             Etiqueta { text: r.pregunta ? r.pregunta.texto : ""; font.pixelSize: r.f; wrapMode: Text.Wrap }
             Boton { width: parent.width; rojo: true; texto: r.pregunta ? r.pregunta.boton : ""; onClick: r.contestar(true) }
-            Boton { width: parent.width; texto: "No"; onClick: r.contestar(false) }
+            Boton { visible: r.pregunta !== null && r.pregunta.boton2 !== undefined; width: parent.width; propio: true; texto: r.pregunta && r.pregunta.boton2 ? r.pregunta.boton2 : ""; onClick: r.contestar(2) }
+            Boton { width: parent.width; texto: r.pregunta && r.pregunta.boton2 ? "Cancelar" : "No"; onClick: r.contestar(false) }
         }
     }
 
