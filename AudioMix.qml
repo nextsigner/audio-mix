@@ -903,6 +903,9 @@ Item {
     // el marcador, y con Ctrl+Tab se borra lo que hay de un lado del marcador.
     // Ctrl+C: captura de toda la GUI y opción de compartirla con otras aplicaciones
     Shortcut { sequence: "Ctrl+C"; onActivated: r.capturar(); onActivatedAmbiguously: r.capturar() }
+    // Ctrl+G: grabar o dejar de grabar
+    Shortcut { sequence: "Ctrl+G"; enabled: r.motor !== null && !r.escribiendo && r.pregunta === null
+               onActivated: r.grabarODetener(); onActivatedAmbiguously: r.grabarODetener() }
     // Ctrl+A: GUI simple o avanzada
     Shortcut { sequence: "Ctrl+A"; onActivated: r.cambiarModo(); onActivatedAmbiguously: r.cambiarModo() }
     function cambiarModo() {
@@ -1338,12 +1341,18 @@ Item {
                 spacing: r.m
                 Boton { id: bMenu; texto: "☰"; descripcion: "Menú del proyecto"; enabled: r.motor !== null && !r.grabando; onClick: r.panel = "proyecto" }
                 Text {
-                    width: parent.width - bMenu.width - bGuardar.width - r.m * 2
+                    width: parent.width - bMenu.width - bAudios.width - bGuardar.width - r.m * 3
                     anchors.verticalCenter: parent.verticalCenter
                     text: r.proyecto !== "" ? r.proyecto : "audio-mix"
                     color: "white"; font.pixelSize: r.f * 1.1; font.bold: true
                     elide: Text.ElideRight
                     Accessible.name: "Proyecto " + text
+                }
+                Boton {
+                    id: bAudios
+                    texto: "Audios"; descripcion: "Audios de la PC y del celular"
+                    enabled: r.motor !== null && !r.grabando
+                    onClick: r.abrirAudios()
                 }
                 Boton {
                     id: bGuardar
@@ -1747,35 +1756,40 @@ Item {
                 }
                 Boton { id: bMonP; visible: r.monitoreando; width: r.f * 2.6; texto: "+"; descripcion: "Subir el volumen del monitor"; onClick: r.volumenMonitor(0.1) }
             }
-            Row {
-                width: parent.width
-                spacing: r.m
-                readonly property real b: (width - r.m * 3) / 4
-                enabled: r.motor !== null && !r.grabando
-                Boton { width: parent.b; texto: "⏮"; descripcion: "Ir al principio"; onClick: r.irA(0) }
-                Boton { width: parent.b; texto: "-5 s"; descripcion: "Atrás 5 segundos"; onClick: r.irA(r.pos - 5000) }
-                Boton { width: parent.b; texto: "+5 s"; descripcion: "Adelante 5 segundos"; onClick: r.irA(Math.min(r.pos + 5000, r.motor.duracion)) }
-                Boton { width: parent.b; texto: "Audios"; descripcion: "Audios de la PC y del celular"; onClick: r.abrirAudios() }
-            }
+            // Una sola fila: ⏮  -5 s  ▶/⏸  ● (o ■)  +5 s  Crear track
             Row {
                 width: parent.width
                 spacing: r.m
                 enabled: r.motor !== null
+                readonly property real a: width - r.m * 5
+                readonly property bool libre: r.motor !== null && !r.grabando
+                Boton { width: parent.a * 0.12; height: r.f * 3.2; texto: "⏮"; descripcion: "Ir al principio"; enabled: parent.libre; onClick: r.irA(0) }
+                Boton { width: parent.a * 0.13; height: r.f * 3.2; texto: "-5 s"; descripcion: "Atrás 5 segundos"; enabled: parent.libre; onClick: r.irA(r.pos - 5000) }
                 Boton {
-                    width: (parent.width - r.m * 2) * 0.25; height: r.f * 3.2
+                    width: parent.a * 0.15; height: r.f * 3.2
                     texto: r.sonando ? "⏸" : "▶"; tam: 1.6
                     descripcion: r.sonando ? "Pausa" : "Reproducir"
                     enabled: !r.grabando
                     onClick: r.tocar()
                 }
+                // Grabar: círculo rojo; grabando: cuadrado rojo (Ctrl+G hace lo mismo)
                 Boton {
-                    width: (parent.width - r.m * 2) * 0.4; height: r.f * 3.2
-                    texto: r.grabando ? "■ PARAR" : "● GRABAR"; tam: 1.2; rojo: true
+                    id: bGrabar
+                    width: parent.a * 0.15; height: r.f * 3.2
+                    texto: ""; rojo: true
                     descripcion: r.grabando ? "Terminar el clip" : "Grabar un clip desde " + r.mmss(r.pos)
                     onClick: r.grabarODetener()
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: bGrabar.height * 0.5; height: width
+                        radius: r.grabando ? width * 0.12 : width / 2
+                        color: r.cRojo
+                    }
+                    Accessible.name: r.grabando ? "Parar: terminar el clip" : "Grabar un clip desde " + r.mmss(r.pos)
                 }
+                Boton { width: parent.a * 0.13; height: r.f * 3.2; texto: "+5 s"; descripcion: "Adelante 5 segundos"; enabled: parent.libre; onClick: r.irA(Math.min(r.pos + 5000, r.motor.duracion)) }
                 Boton {
-                    width: (parent.width - r.m * 2) * 0.35; height: r.f * 3.2
+                    width: parent.a * 0.32; height: r.f * 3.2
                     texto: r.exportando ? "Creando…" : "Crear track"; propio: true
                     descripcion: "Unir todas las pistas en un solo audio mp3"
                     enabled: !r.grabando && !r.exportando && pistas.count > 0

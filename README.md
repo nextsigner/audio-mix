@@ -22,14 +22,14 @@ actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
 ## Uso
 
 1. **☰ → Nuevo proyecto**, y un nombre.
-2. En **Audios** están los de la PC y los del celular. Los de la PC se bajan con **⬇ Bajar al celular**.
+2. En **Audios** (arriba, al lado de Guardar) están los de la PC y los del celular. Los de la PC se bajan con **⬇ Bajar al celular**.
    Después, **Usar de pista** o **Poner de clip** (el clip queda donde está el marcador).
    **▶ Escuchar** lo reproduce antes de decidir, con pausa (también con **Espacio**) y saltos de 10 segundos; si
    está solo en la PC, primero lo baja.
    Para sumar a la PC un audio que está en las descargas del celular: **⬆ Subir uno de Descargas**. Queda en
    la lista de la PC, listo para usar de pista. Solo se trabaja con archivos **mp3 y wav**.
 3. Mover el **marcador** tocando la regla o una pista, o con -5 s y +5 s.
-4. **● GRABAR**: suena la pista desde el marcador y se graba un clip. Con **■ PARAR**, el clip aparece
+4. **Grabar** (el círculo rojo, o **Ctrl + G**): suena la pista desde el marcador y se graba un clip. Con el cuadrado rojo (o **Ctrl + G** otra vez), el clip aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
 5. Tocar un audio lo **elige**, y la app dice su nombre. Para **sincronizar** un clip elegido se la arrastra con
    el dedo o se la corre con las flechas del teclado. Después de moverla, el marcador se pone un poco antes de
@@ -37,7 +37,7 @@ actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
    principio 500). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
 6. **Guardar** manda el proyecto a la PC: la pista, los clips y la posición de cada una. Queda en
    amarillo cuando hay cambios sin mandar.
-7. **Crear track**, al lado de GRABAR, une todas las pistas en un solo **mp3** (192 kbps, en `mezclas/`). Antes
+7. **Crear track**, en la fila de abajo con ⏮, -5 s, ▶, grabar y +5 s, une todas las pistas en un solo **mp3** (192 kbps, en `mezclas/`). Antes
    pide el **nombre del archivo** y los datos del mp3: **nombre de la pista, autor, número de track, álbum,
    género y comentarios**. El autor, el álbum y el género se recuerdan para la próxima canción; lo demás queda en
    el proyecto. Si ya hay un archivo con ese nombre, pregunta antes de reemplazarlo. Avisa cuando está y ofrece
@@ -87,6 +87,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen el audio de arriba o el de abajo, de a uno |
 | **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
+| **Ctrl + G** | Graba un clip desde el marcador, o deja de grabar |
 | **Ctrl + A** | Cambia entre la GUI **simple** y la **avanzada** (queda guardado). La avanzada muestra además el cuadro de **ms** y el monitor de la voz 🎧 |
 | **Ctrl + C** | Captura toda la pantalla de audio-mix y pregunta si compartir la imagen (WhatsApp, Drive…) |
 
