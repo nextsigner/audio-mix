@@ -900,6 +900,32 @@ Item {
     Shortcut { sequence: "Ctrl+Down"; enabled: r.flechas; onActivated: r.pasarPista(1); onActivatedAmbiguously: r.pasarPista(1) }
     // A los costados: el audio elegido se corre 100 ms, o 500 con Ctrl. Con Ctrl+Shift se mueve
     // el marcador, y con Ctrl+Tab se borra lo que hay de un lado del marcador.
+    // Ctrl+C: captura de toda la GUI y opción de compartirla con otras aplicaciones
+    Shortcut { sequence: "Ctrl+C"; onActivated: r.capturar(); onActivatedAmbiguously: r.capturar() }
+    property bool capturando: false
+    function capturar() {
+        if (capturando) return
+        let carpeta = raiz + "/capturas"
+        if (!u.folderExist(carpeta) && !u.mkdir(carpeta)) { avisar("No se pudo crear la carpeta de capturas", true); return }
+        let d = new Date()
+        let dos = (n) => String(n).padStart(2, "0")
+        let ruta = carpeta + "/captura_" + d.getFullYear() + dos(d.getMonth() + 1) + dos(d.getDate()) + "_"
+                   + dos(d.getHours()) + dos(d.getMinutes()) + dos(d.getSeconds()) + ".png"
+        capturando = true
+        let ok = r.grabToImage(function (res) {
+            r.capturando = false
+            if (!res.saveToFile(ruta)) { r.avisar("No se pudo guardar la captura", true); return }
+            if (Qt.platform.os !== "android") { r.avisar("Captura guardada en " + ruta); return }
+            r.pregunta = { texto: "Captura guardada:\n" + ruta.split("/").pop() + "\n¿Compartirla?", boton: "Compartir",
+                           si: () => r.compartirCaptura(ruta) }
+        })
+        if (!ok) { capturando = false; avisar("No se pudo capturar la pantalla", true) }
+    }
+    function compartirCaptura(ruta) {
+        let ok = false
+        try { ok = AndroidShare.compartirArchivo(ruta, "image/png", "Compartir la captura") } catch (e) {}
+        if (!ok) avisar("No se pudo compartir la captura", true)
+    }
     component Tecla: Shortcut {
         signal apretada()
         enabled: r.flechas

@@ -87,6 +87,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen el audio de arriba o el de abajo, de a uno |
 | **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
+| **Ctrl + C** | Captura toda la pantalla de audio-mix y pregunta si compartir la imagen (WhatsApp, Drive…) |
 
 Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
 desde donde se hizo clic. **Ctrl + rueda** sobre las pistas, los clips o la regla acerca o aleja (el momento
@@ -141,6 +142,7 @@ En el celular, en `Documents/audio-mix`:
 - `audios/`: lo bajado de la PC.
 - `pistas/`: las pistas bajadas al pasar con las flechas.
 - `mezclas/`: las demos exportadas.
+- `capturas/`: las capturas de pantalla hechas con **Ctrl + C**.
 
 En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
 
