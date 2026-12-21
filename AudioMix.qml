@@ -192,8 +192,6 @@ Item {
                             duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false })
             r.elegir(id)
             r.cambio()
-            r.grabados.push(id)          // Ctrl+Z lo saca
-            r.rehacer = []               // lo descartado antes ya no se recupera con Ctrl+Y
             lista.positionViewAtEnd()
             r.avisar("Clip guardado en " + r.mmss(inicio))
         }
@@ -543,54 +541,7 @@ Item {
     }
     function pedirBorrar(i) {
         let pid = pistas.get(i).pid
-        pregunta = { texto: "¿Eliminar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Eliminar", si: () => r.descartar(r.indice(pid)) }
-    }
-    // ---------- Deshacer y rehacer clips ----------
-    // Ctrl+Z saca el último clip grabado; Ctrl+Y lo devuelve. Lo borrado con Supr también vuelve con Ctrl+Y.
-    // El WAV no se borra del celular, así que se puede recuperar.
-    property var grabados: []       // pid de los clips grabados, el último al final
-    property var rehacer: []        // datos de los clips descartados, el último al final
-    function datosClip(i) {
-        let p = pistas.get(i)
-        return { esPista: false, archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada,
-                 sinGrafica: p.sinGrafica, tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
-                 reverb: p.reverb, eq: p.eq, comp: p.comp, afinacion: p.afinacion, eses: p.eses, puerta: p.puerta, doble: p.doble }
-    }
-    function descartar(i) {
-        if (i < 0 || i >= pistas.count) return false
-        if (pistas.get(i).esPista) { borrarPista(i); return true }      // la pista no se guarda para Ctrl+Y
-        let d = datosClip(i)
-        let pila = rehacer.slice(); pila.push(d); rehacer = pila
-        grabados = grabados.filter(x => x !== pistas.get(i).pid)
-        borrarPista(i)
-        return true
-    }
-    function deshacerClip() {
-        if (grabando) return
-        let g = grabados.slice()
-        while (g.length > 0 && indice(g[g.length - 1]) < 0) g.pop()      // los que ya no están
-        if (g.length === 0) { grabados = []; decir("No hay clips grabados para deshacer"); avisar("No hay clips grabados para deshacer", true); return }
-        let i = indice(g[g.length - 1])
-        let t = pistas.get(i).titulo
-        grabados = g
-        descartar(i)
-        avisar("\"" + t + "\" descartado. Ctrl+Y lo devuelve")
-        decir(t + " descartado")
-    }
-    function rehacerClip() {
-        if (grabando || proyecto === "") return
-        if (rehacer.length === 0) { decir("No hay clips para devolver"); avisar("No hay clips para devolver", true); return }
-        let pila = rehacer.slice()
-        let d = pila.pop()
-        rehacer = pila
-        if (!u.fileExist(carpetaDe(proyecto) + "/" + d.archivo)) { avisar("Ya no está el audio de \"" + d.titulo + "\"", true); return }
-        let id = ponerPista(d)
-        let g = grabados.slice(); g.push(id); grabados = g
-        elegir(id)
-        cambio()
-        lista.positionViewAtEnd()
-        avisar("\"" + d.titulo + "\" devuelto en " + mmss(d.inicio))
-        decir(d.titulo + " devuelto")
+        pregunta = { texto: "¿Eliminar \"" + pistas.get(i).titulo + "\" del proyecto?", boton: "Eliminar", si: () => r.borrarPista(r.indice(pid)) }
     }
     function borrarPista(i) {
         if (i < 0) return
@@ -677,7 +628,116 @@ Item {
         return o
     }
     Timer { id: guardarPronto; interval: 800; onTriggered: r.guardarLocal() }
-    function cambio() { sinMandar = true; guardarPronto.restart() }
+    function cambio() {
+        sinMandar = true
+        guardarPronto.restart()
+        if (!restaurando) {                     // para Ctrl+Z: lo de seguido (ej. arrastrar) cuenta como un solo paso
+            if (!grupoCambios.running) estadoAntes = estadoActual
+            grupoCambios.restart()
+        }
+    }
+
+    // ---------- Deshacer (Ctrl+Z) y rehacer (Ctrl+Y) ----------
+    // Se guarda una foto del proyecto antes de cada cambio: grabar, borrar, mover, cortar, unir,
+    // volumen, efectos, nombres, orden… Ctrl+Z vuelve a la foto anterior y Ctrl+Y a la siguiente.
+    // Los WAV no se borran del celular, por eso se pueden recuperar.
+    property string estadoActual: ""
+    property string estadoAntes: ""
+    property var historial: []
+    property var futuros: []
+    property bool restaurando: false
+    Timer { id: grupoCambios; interval: 700; onTriggered: r.cerrarGrupo() }
+    function foto() {
+        let o = datosProyecto()
+        return JSON.stringify({ pista: o.pista, voces: o.voces })
+    }
+    function cerrarGrupo() {
+        grupoCambios.stop()
+        let ahora = foto()
+        if (estadoAntes !== "" && ahora !== estadoAntes) {
+            let h = historial.slice(); h.push(estadoAntes)
+            if (h.length > 100) h.shift()
+            historial = h
+            futuros = []
+        }
+        estadoActual = ahora
+    }
+    function deshacer() {
+        if (grabando || proyecto === "" || !motor) return
+        if (grupoCambios.running) cerrarGrupo()
+        if (historial.length === 0) { decir("No hay nada para deshacer"); avisar("No hay nada para deshacer", true); return }
+        let h = historial.slice(), f = futuros.slice()
+        let destino = h.pop()
+        f.push(estadoActual)
+        historial = h; futuros = f
+        aplicarEstado(destino)
+        avisar("Deshecho (Ctrl+Y lo rehace)"); decir("Deshecho")
+    }
+    function rehacerCambio() {
+        if (grabando || proyecto === "" || !motor) return
+        if (grupoCambios.running) cerrarGrupo()
+        if (futuros.length === 0) { decir("No hay nada para rehacer"); avisar("No hay nada para rehacer", true); return }
+        let h = historial.slice(), f = futuros.slice()
+        let destino = f.pop()
+        h.push(estadoActual)
+        historial = h; futuros = f
+        aplicarEstado(destino)
+        avisar("Rehecho"); decir("Rehecho")
+    }
+    // Deja el proyecto como en la foto: lo que ya está se ajusta, lo que falta se agrega y lo que sobra se saca
+    function aplicarEstado(texto) {
+        let e = JSON.parse(texto)
+        let destino = (e.pista ? [Object.assign({}, e.pista, { esPista: true })] : [])
+                      .concat(e.voces.map(v => Object.assign({}, v, { esPista: false })))
+        if (sonando) motor.pausar()
+        escucharPronto.stop()
+        restaurando = true
+        let usados = {}, orden = []
+        for (let d of destino) {
+            let i = -1
+            for (let k = 0; k < pistas.count; k++) {
+                let p = pistas.get(k)
+                if (!usados[p.pid] && p.archivo === d.archivo && p.esPista === d.esPista) { i = k; break }
+            }
+            if (i < 0) {
+                if (!u.fileExist(carpetaDe(proyecto) + "/" + d.archivo)) { avisar("Ya no está el audio de \"" + d.titulo + "\"", true); continue }
+                let id = ponerPista(d)
+                usados[id] = true; orden.push(id)
+                continue
+            }
+            let p = pistas.get(i)
+            usados[p.pid] = true; orden.push(p.pid)
+            for (let k of ["titulo", "nombreFijo", "tinte", "sinGrafica", "origen"])
+                if (d[k] !== undefined && p[k] !== d[k]) pistas.setProperty(i, k, d[k])
+            let corteAntes = p.corte
+            let corte = Math.round(Number(d.corte) || 0), largo = Math.round(Number(d.largo) || 0), inicio = Math.round(Number(d.inicio) || 0)
+            if (p.corte !== corte || p.largo !== largo) {
+                pistas.setProperty(i, "corte", corte); pistas.setProperty(i, "largo", largo)
+                if (puedeCortar()) motor.recortar(p.pid, corte, largo > 0 ? corte + largo : -1)
+                medir(i)
+            }
+            if (pistas.get(i).inicio !== inicio || corteAntes !== corte) { pistas.setProperty(i, "inicio", inicio); motor.mover(p.pid, inicio - corte) }
+            let vol = d.volumen === undefined ? 1 : Number(d.volumen)
+            if (pistas.get(i).volumen !== vol) { pistas.setProperty(i, "volumen", vol); motor.volumen(p.pid, vol) }
+            let callada = d.callada === true
+            if (pistas.get(i).callada !== callada) { pistas.setProperty(i, "callada", callada); motor.silenciar(p.pid, callada) }
+            let ef = false
+            for (let k of efectos) { let n = nivelDe(d[k]); if (pistas.get(i)[k] !== n) { pistas.setProperty(i, k, n); ef = true } }
+            if (ef && hayEfectos()) mandarEfectos(p.pid, pistas.get(i))
+        }
+        for (let k = pistas.count - 1; k >= 0; k--) {          // lo que no está en la foto
+            let p = pistas.get(k)
+            if (!usados[p.pid]) { motor.quitar(p.pid); pistas.remove(k) }
+        }
+        for (let n = 0; n < orden.length; n++) {               // mismo orden que en la foto
+            let k = indice(orden[n])
+            if (k >= 0 && k !== n) pistas.move(k, n, 1)
+        }
+        elegir(indice(elegida) >= 0 ? elegida : 0)
+        estadoActual = texto
+        cambio()
+        restaurando = false
+    }
     function guardarLocal() {
         guardarPronto.stop()
         if (proyecto === "") return false
@@ -698,8 +758,10 @@ Item {
         track = ({})
         desde = 0
         mezcla = ""
-        grabados = []
-        rehacer = []
+        historial = []
+        futuros = []
+        grupoCambios.stop()
+        estadoActual = JSON.stringify({ pista: null, voces: [] })
     }
     function nuevoProyecto(nombre) {
         if (mandando) { avisar("Esperá a que termine de pasar el proyecto", true); return }
@@ -727,6 +789,8 @@ Item {
         for (let v of o.voces) ponerPista(Object.assign({}, v, { esPista: false }))
         sinMandar = o.sinMandar !== false
         panel = ""
+        grupoCambios.stop()
+        estadoActual = foto()
     }
     function proyectosLocales() {
         let L = []
@@ -1003,8 +1067,8 @@ Item {
                 if (pistas.get(i).esPista) { r.decir("La pista no se borra con Suprimir"); r.avisar("La pista no se borra con Suprimir", true); return }
                 r.pedirBorrar(i)
             } }
-    Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacerClip() }
-    Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerClip() }
+    Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacer() }
+    Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerCambio() }
     Tecla { sequence: "Left"; onApretada: r.costado(-100) }
     Tecla { sequence: "Right"; onApretada: r.costado(100) }
     Tecla { sequence: "Ctrl+Left"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, -1); else r.costado(-500) }
@@ -1058,9 +1122,22 @@ Item {
         enabled: r.motor !== null && !r.grabando && !r.escribiendo && (pistas.count > 0 || r.panel === "")
         onApretada: if (r.panel === "audios" && r.oidaRuta !== "") r.previa(r.oidaRuta); else r.tocar()
     }
-    // Las preguntas se contestan con Enter o Escape
-    Tecla { sequence: "Return"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(true) }
-    Tecla { sequence: "Enter"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(true) }
+    // Las preguntas se contestan con Enter (el botón marcado) o Escape; las flechas cambian el botón marcado
+    property int marcada: 0             // 0 = primer botón, 1 = segundo (si hay), el último = No / Cancelar
+    readonly property var respuestas: pregunta ? (pregunta.boton2 !== undefined ? [true, 2, false] : [true, false]) : []
+    onPreguntaChanged: marcada = 0
+    function marcar(d) {
+        if (!pregunta) return
+        marcada = (marcada + d + respuestas.length) % respuestas.length
+        let r2 = respuestas[marcada]
+        decir(r2 === true ? pregunta.boton : r2 === 2 ? pregunta.boton2 : (pregunta.boton2 !== undefined ? "Cancelar" : "No"))
+    }
+    Tecla { sequence: "Up"; enabled: r.pregunta !== null; onApretada: r.marcar(-1) }
+    Tecla { sequence: "Left"; enabled: r.pregunta !== null; onApretada: r.marcar(-1) }
+    Tecla { sequence: "Down"; enabled: r.pregunta !== null; onApretada: r.marcar(1) }
+    Tecla { sequence: "Right"; enabled: r.pregunta !== null; onApretada: r.marcar(1) }
+    Tecla { sequence: "Return"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(r.respuestas[r.marcada]) }
+    Tecla { sequence: "Enter"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(r.respuestas[r.marcada]) }
     Tecla { sequence: "Escape"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(false) }
     // si: true = el primer botón, 2 = el segundo (si hay), false = no
     function contestar(si) {
@@ -2169,9 +2246,9 @@ Item {
             width: parent.width
             spacing: r.m
             Etiqueta { text: r.pregunta ? r.pregunta.texto : ""; font.pixelSize: r.f; wrapMode: Text.Wrap }
-            Boton { width: parent.width; rojo: true; texto: r.pregunta ? r.pregunta.boton : ""; onClick: r.contestar(true) }
-            Boton { visible: r.pregunta !== null && r.pregunta.boton2 !== undefined; width: parent.width; propio: true; texto: r.pregunta && r.pregunta.boton2 ? r.pregunta.boton2 : ""; onClick: r.contestar(2) }
-            Boton { width: parent.width; texto: r.pregunta && r.pregunta.boton2 ? "Cancelar" : "No"; onClick: r.contestar(false) }
+            Boton { width: parent.width; rojo: true; marcado: r.marcada === 0; texto: r.pregunta ? r.pregunta.boton : ""; onClick: r.contestar(true) }
+            Boton { visible: r.pregunta !== null && r.pregunta.boton2 !== undefined; width: parent.width; propio: true; marcado: r.marcada === 1 && r.respuestas.length === 3; texto: r.pregunta && r.pregunta.boton2 ? r.pregunta.boton2 : ""; onClick: r.contestar(2) }
+            Boton { width: parent.width; marcado: r.marcada === r.respuestas.length - 1; texto: r.pregunta && r.pregunta.boton2 ? "Cancelar" : "No"; onClick: r.contestar(false) }
         }
     }
 
@@ -2183,14 +2260,15 @@ Item {
         property bool propio: false
         property bool rojo: false
         property real tam: 1
+        property bool marcado: false        // elegido con las flechas (en las preguntas)
         signal click()
         width: Math.max(r.f * 2.4, t.implicitWidth + r.f * 1.2)
         height: r.f * 2.4
         radius: r.m * 0.6
         opacity: enabled ? 1 : 0.4
-        color: ma.pressed ? "#404040" : "black"
+        color: ma.pressed ? "#404040" : (marcado ? "#303030" : "black")
         border.color: rojo ? r.cRojo : (propio ? r.cAmarillo : "white")
-        border.width: 2
+        border.width: marcado ? 5 : 2
         Text {
             id: t
             anchors.centerIn: parent

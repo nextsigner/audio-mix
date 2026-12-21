@@ -87,9 +87,10 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen el audio de arriba o el de abajo, de a uno |
 | **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
-| **Suprimir** | Elimina el clip elegido. Antes pregunta: **Enter** sí, **Escape** no |
-| **Ctrl + Z** | Saca el último clip grabado, sin preguntar (el audio queda en el celular) |
-| **Ctrl + Y** | Devuelve el último clip sacado con Ctrl + Z o eliminado con Suprimir |
+| **Suprimir** | Elimina el clip elegido. Antes pregunta |
+| **↑ ↓ ← →** en una pregunta | Marcan otro botón (se dice cuál); **Enter** aprieta el marcado y **Escape** es No |
+| **Ctrl + Z** | Deshace el último cambio, de a uno: un clip grabado, uno borrado (vuelve), un movimiento, un corte, una unión, el volumen, un efecto, un nombre… Un arrastre cuenta como un solo paso. Guarda hasta 100 |
+| **Ctrl + Y** | Rehace lo deshecho con Ctrl + Z. Si después de deshacer se hace otro cambio, ya no se puede rehacer |
 | **Ctrl + G** | Graba un clip desde el marcador, o deja de grabar |
 | **Ctrl + A** | Cambia entre la GUI **simple** y la **avanzada** (queda guardado). La avanzada muestra además el cuadro de **ms** y el monitor de la voz 🎧 |
 | **Ctrl + C** | Captura toda la pantalla de audio-mix y pregunta si compartir la imagen (WhatsApp, Drive…) |
