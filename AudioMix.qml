@@ -77,6 +77,7 @@ Item {
         property string album: ""
         property string genero: ""
         property string salida: ""
+        property bool avanzado: true       // GUI avanzada (Ctrl+A): cuadro de ms y monitor de la voz
         property real volMonitor: 0.8      // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
@@ -585,7 +586,7 @@ Item {
         desplazar(ms - x / pxMs)
     }
     function ruedaZoom(w) {
-        if (!(w.modifiers & Qt.ControlModifier)) { w.accepted = false; return }    // sin Ctrl: la lista sube y baja
+        if (!conCtrl(w)) { w.accepted = false; return }    // sin Ctrl: la lista sube y baja
         let d = w.angleDelta.y !== 0 ? w.angleDelta.y : w.pixelDelta.y * 4
         if (d !== 0) zoomEn(Math.pow(1.25, d / 120), w.x)
         w.accepted = true
@@ -902,6 +903,14 @@ Item {
     // el marcador, y con Ctrl+Tab se borra lo que hay de un lado del marcador.
     // Ctrl+C: captura de toda la GUI y opción de compartirla con otras aplicaciones
     Shortcut { sequence: "Ctrl+C"; onActivated: r.capturar(); onActivatedAmbiguously: r.capturar() }
+    // Ctrl+A: GUI simple o avanzada
+    Shortcut { sequence: "Ctrl+A"; onActivated: r.cambiarModo(); onActivatedAmbiguously: r.cambiarModo() }
+    function cambiarModo() {
+        cfg.avanzado = !cfg.avanzado
+        if (!cfg.avanzado && monitoreando) motor.monitor = false     // el monitor solo está en la avanzada
+        decir(cfg.avanzado ? "Modo avanzado" : "Modo simple")
+        avisar(cfg.avanzado ? "Modo avanzado" : "Modo simple")
+    }
     property bool capturando: false
     function capturar() {
         if (capturando) return
@@ -999,11 +1008,17 @@ Item {
     }
     // Tab no es un modificador para Qt: se anota acá mientras está apretada
     property bool tabApretada: false
-    Keys.onPressed: (e) => { if (e.key === Qt.Key_Tab) { r.tabApretada = true; e.accepted = true } }
+    // En Android la rueda y los clics del mouse a veces llegan sin el Ctrl: también se anota acá
+    property bool ctrlApretado: false
+    function conCtrl(e) { return (e.modifiers & Qt.ControlModifier) !== 0 || ctrlApretado }
+    Keys.onPressed: (e) => {
+        if (e.key === Qt.Key_Control) r.ctrlApretado = true
+        else if (e.key === Qt.Key_Tab) { r.tabApretada = true; e.accepted = true }
+    }
     Keys.onReleased: (e) => {
         if (e.isAutoRepeat) return
         if (e.key === Qt.Key_Tab) { r.tabApretada = false; e.accepted = true }
-        else if (e.key === Qt.Key_Control) r.tabApretada = false
+        else if (e.key === Qt.Key_Control) { r.tabApretada = false; r.ctrlApretado = false }
     }
     function costado(ms) {
         if (indiceElegida >= 0 && indiceElegida < pistas.count) moverYEscuchar(indiceElegida, pistas.get(indiceElegida).inicio + ms)
@@ -1510,14 +1525,14 @@ Item {
                             onWheel: (w) => r.ruedaZoom(w)
                             onPressed: (e) => {
                                 x0 = e.x; arrastra = false
-                                panea = e.button === Qt.RightButton && (e.modifiers & Qt.ControlModifier)
+                                panea = e.button === Qt.RightButton && r.conCtrl(e)
                                 if (panea) {
                                     r.ultimoDerecho = Date.now()
                                     valor0 = r.desde
                                     preventStealing = true
                                     return
                                 }
-                                soloSonar = e.button === Qt.RightButton || (e.modifiers & Qt.ControlModifier)
+                                soloSonar = e.button === Qt.RightButton || r.conCtrl(e)
                                 if (e.button === Qt.RightButton) {       // desde el comienzo de este audio
                                     r.ultimoDerecho = Date.now()
                                     r.reproducirDesde(inicio)
@@ -1602,6 +1617,28 @@ Item {
                 color: r.grabando ? r.cRojo : r.cAmarillo
                 visible: r.motor !== null && x > -width && x < parent.width
             }
+
+            // Encima de todo el escenario (también donde no hay audios): Ctrl+rueda hace zoom y
+            // Ctrl+botón derecho arrastrando lo corre a los costados. Lo demás pasa a lo de abajo.
+            MouseArea {
+                anchors.fill: parent
+                z: 50
+                acceptedButtons: Qt.RightButton
+                property real x0: 0
+                property real desde0: 0
+                property bool panea: false
+                onWheel: (w) => r.ruedaZoom(w)
+                onPressed: (e) => {
+                    if (!r.conCtrl(e)) { e.accepted = false; return }
+                    panea = true
+                    r.ultimoDerecho = Date.now()
+                    x0 = e.x; desde0 = r.desde
+                    preventStealing = true
+                }
+                onPositionChanged: (e) => { if (panea) r.desplazar(desde0 - (e.x - x0) / r.pxMs) }
+                onReleased: { panea = false; preventStealing = false; r.ultimoDerecho = Date.now() }
+                onCanceled: { panea = false; preventStealing = false }
+            }
         }
 
         // ----- Abajo: ajuste de la voz elegida y controles -----
@@ -1630,14 +1667,16 @@ Item {
             Row {
                 id: fila
                 readonly property bool hayClip: ajusteVoz.visible
-                readonly property real anchoMonitor: r.monitoreando
+                readonly property bool conAjustes: !r.grabando && (cfg.avanzado || hayClip)    // ms y volumen
+                readonly property real anchoMonitor: !cfg.avanzado ? 0 : r.monitoreando
                     ? bMonitor.width + bMonM.width + nivelMon.width + bMonP.width + r.m * 3
                     : bMonitor.width
+                visible: cfg.avanzado || conAjustes
                 width: parent.width
                 spacing: r.m
                 SpinBox {
                     id: spRetroceso
-                    visible: fila.hayClip
+                    visible: cfg.avanzado && fila.conAjustes
                     width: r.f * 8; height: bMonitor.height
                     from: 50; to: 1000; stepSize: 50
                     value: cfg.retroceso
@@ -1667,16 +1706,17 @@ Item {
                     Accessible.name: "Escuchar desde " + value + " milisegundos antes del audio movido"
                 }
                 Volumen {
-                    visible: fila.hayClip
+                    visible: fila.conAjustes
+                    activo: fila.hayClip
                     etiqueta: "🔊 "
-                    width: fila.width - spRetroceso.width - fila.anchoMonitor - r.m * 2
+                    width: fila.width - (spRetroceso.visible ? spRetroceso.width + r.m : 0) - (cfg.avanzado ? fila.anchoMonitor + r.m : 0)
                     indice: r.indiceElegida; valor: ajusteVoz.p ? ajusteVoz.p.volumen : 1
                 }
                 Boton {
                     id: bMonitor
-                    width: r.monitoreando || fila.hayClip ? r.f * 3.5
-                           : fila.width
-                    texto: r.monitoreando ? "🎧 sí" : (fila.hayClip ? "🎧" : "🎧 Monitor de la voz")
+                    visible: cfg.avanzado
+                    width: fila.conAjustes ? r.f * 3.5 : r.monitoreando ? (fila.width - r.m * 3) * 0.4 : fila.width
+                    texto: fila.conAjustes ? (r.monitoreando ? "🎧 sí" : "🎧") : (r.monitoreando ? "🎧 Monitor: sí" : "🎧 Monitor de la voz")
                     propio: r.monitoreando
                     enabled: r.motor !== null
                     descripcion: r.monitoreando ? "Apagar el monitor" : "Escuchar la voz del micrófono por los auriculares"
@@ -1686,7 +1726,7 @@ Item {
                 Rectangle {
                     id: nivelMon
                     visible: r.monitoreando
-                    width: fila.hayClip ? r.f * 3.2 : fila.width - bMonitor.width - bMonM.width - bMonP.width - r.m * 3
+                    width: fila.conAjustes ? r.f * 3.2 : fila.width - bMonitor.width - bMonM.width - bMonP.width - r.m * 3
                     height: bMonitor.height
                     color: "black"; border.color: "white"; border.width: 1; radius: r.m * 0.4
                     clip: true
@@ -2099,18 +2139,20 @@ Item {
         property int indice: -1
         property real valor: 1
         property string etiqueta: "Volumen "
+        property bool activo: true          // false: no hay ningún audio elegido
         width: parent ? parent.width : 100
         spacing: r.m
-        Boton { id: bVolM; width: r.f * 3.5; texto: "−"; descripcion: "Bajar el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor - 0.1) }
+        Boton { id: bVolM; enabled: vol.activo; width: r.f * 3.5; texto: "−"; descripcion: "Bajar el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor - 0.1) }
         Text {
             width: parent.width - bVolM.width - bVolP.width - r.m * 2
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignHCenter
-            text: vol.etiqueta + Math.round(vol.valor * 100) + "%"
+            text: vol.activo ? vol.etiqueta + Math.round(vol.valor * 100) + "%" : vol.etiqueta + "elegí un audio"
+            opacity: vol.activo ? 1 : 0.5
             color: "white"; font.pixelSize: r.f * 0.9; font.bold: true
             fontSizeMode: Text.HorizontalFit; minimumPixelSize: r.f * 0.5
         }
-        Boton { id: bVolP; width: r.f * 3.5; texto: "+"; descripcion: "Subir el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor + 0.1) }
+        Boton { id: bVolP; enabled: vol.activo; width: r.f * 3.5; texto: "+"; descripcion: "Subir el volumen"; onClick: r.cambiarVolumen(vol.indice, vol.valor + 0.1) }
     }
     component Etiqueta: Text {
         width: parent ? parent.width : 100

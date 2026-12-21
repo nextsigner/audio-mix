@@ -87,10 +87,11 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen el audio de arriba o el de abajo, de a uno |
 | **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
+| **Ctrl + A** | Cambia entre la GUI **simple** y la **avanzada** (queda guardado). La avanzada muestra además el cuadro de **ms** y el monitor de la voz 🎧 |
 | **Ctrl + C** | Captura toda la pantalla de audio-mix y pregunta si compartir la imagen (WhatsApp, Drive…) |
 
 Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
-desde donde se hizo clic. **Ctrl + rueda** sobre las pistas, los clips o la regla acerca o aleja (el momento
+desde donde se hizo clic. **Ctrl + rueda** en cualquier lugar del escenario (pistas, clips, regla o el espacio vacío) acerca o aleja (el momento
 que está bajo el mouse queda en su lugar), y **Ctrl + botón derecho** apretado y arrastrando corre todo el
 escenario hacia los costados.
 
@@ -113,8 +114,8 @@ puesta, con el mismo volumen; si estaba sonando, sigue sonando. Los clips no se 
 
 **🎧 Monitor de la voz** hace que lo que entra por el micrófono salga por los auriculares, también mientras
 suena la pista y mientras se graba. Al prenderlo aparecen **−** y **+** para su volumen (queda guardado) y una
-barra con lo que entra. Con un clip elegido, el cuadro de **ms**, el volumen del clip (🔊) y el botón 🎧 van en una
-sola fila. Conviene usarlo con **auriculares**: con el parlante, acopla. Con Bluetooth la voz llega
+barra con lo que entra. En la GUI avanzada (**Ctrl + A**), el cuadro de **ms**, el volumen del audio elegido (🔊) y el botón 🎧 van en
+una sola fila. En la simple no aparecen el cuadro de ms ni el monitor (al pasar a la simple se apaga). Conviene usarlo con **auriculares**: con el parlante, acopla. Con Bluetooth la voz llega
 tarde, y eso molesta para cantar. Al salir de la app se apaga. Hace falta el plugin de audio **1.8.0**.
 
 ## Sincronización
