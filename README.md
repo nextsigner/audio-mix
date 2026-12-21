@@ -89,7 +89,9 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
 
 Con el **mouse**: **clic derecho** sobre un audio lo reproduce desde su comienzo, y **Ctrl + clic** reproduce
-desde donde se hizo clic.
+desde donde se hizo clic. **Ctrl + rueda** sobre las pistas, los clips o la regla acerca o aleja (el momento
+que está bajo el mouse queda en su lugar), y **Ctrl + botón derecho** apretado y arrastrando corre todo el
+escenario hacia los costados.
 
 Después de correr un audio suena todo desde un poco antes de donde empieza, según el cuadro de **ms** de abajo.
 

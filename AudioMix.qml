@@ -578,6 +578,18 @@ Item {
         pxMs = Math.max(0.002, Math.min(2, pxMs * k))
         desplazar(pos - x / pxMs)
     }
+    // Zoom con Ctrl+rueda: el tiempo que está bajo el mouse queda en su lugar
+    function zoomEn(k, x) {
+        let ms = desde + x / pxMs
+        pxMs = Math.max(0.002, Math.min(2, pxMs * k))
+        desplazar(ms - x / pxMs)
+    }
+    function ruedaZoom(w) {
+        if (!(w.modifiers & Qt.ControlModifier)) { w.accepted = false; return }    // sin Ctrl: la lista sube y baja
+        let d = w.angleDelta.y !== 0 ? w.angleDelta.y : w.pixelDelta.y * 4
+        if (d !== 0) zoomEn(Math.pow(1.25, d / 120), w.x)
+        w.accepted = true
+    }
     function verTodo() {
         if (!motor || motor.duracion <= 0) return
         pxMs = Math.max(0.002, Math.min(2, zonaPistas.width * 0.95 / motor.duracion))
@@ -1361,6 +1373,7 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
+                    onWheel: (w) => r.ruedaZoom(w)
                     onPressed: (e) => r.irA(r.desde + e.x / r.pxMs)
                     onPositionChanged: (e) => r.irA(r.desde + Math.max(0, Math.min(width, e.x)) / r.pxMs)
                 }
@@ -1466,9 +1479,18 @@ Item {
                             property bool mueve: false
                             property bool arrastra: false
                             property bool soloSonar: false      // clic derecho o Ctrl+clic: solo reproduce
+                            property bool panea: false          // Ctrl+botón derecho: correr todo a los costados
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onWheel: (w) => r.ruedaZoom(w)
                             onPressed: (e) => {
                                 x0 = e.x; arrastra = false
+                                panea = e.button === Qt.RightButton && (e.modifiers & Qt.ControlModifier)
+                                if (panea) {
+                                    r.ultimoDerecho = Date.now()
+                                    valor0 = r.desde
+                                    preventStealing = true
+                                    return
+                                }
                                 soloSonar = e.button === Qt.RightButton || (e.modifiers & Qt.ControlModifier)
                                 if (e.button === Qt.RightButton) {       // desde el comienzo de este audio
                                     r.ultimoDerecho = Date.now()
@@ -1480,6 +1502,7 @@ Item {
                                 valor0 = mueve ? inicio : r.desde
                             }
                             onPositionChanged: (e) => {
+                                if (panea) { r.desplazar(valor0 - (e.x - x0) / r.pxMs); return }
                                 if (soloSonar) return
                                 if (!arrastra && Math.abs(e.x - x0) < r.f * 0.5) return
                                 if (!arrastra) { arrastra = true; preventStealing = true; x0 = e.x }
@@ -1489,6 +1512,7 @@ Item {
                             }
                             onReleased: (e) => {
                                 preventStealing = false
+                                if (panea) { panea = false; r.ultimoDerecho = Date.now(); return }
                                 if (soloSonar) {
                                     if (e.button !== Qt.RightButton) r.reproducirDesde(r.desde + e.x / r.pxMs)   // Ctrl+clic: desde ahí
                                     return
@@ -1504,7 +1528,7 @@ Item {
                                 if (!r.grabando) r.seleccionar(ms >= inicio && ms <= inicio + duracion ? pid : 0)
                                 r.irA(ms)
                             }
-                            onCanceled: preventStealing = false
+                            onCanceled: { preventStealing = false; panea = false }
                         }
                     }
                 }
