@@ -76,9 +76,10 @@ Item {
         property string autor: ""
         property string album: ""
         property string genero: ""
-        property string salida: ""
-        property bool avanzado: true       // GUI avanzada (Ctrl+A): cuadro de ms y monitor de la voz
-        property real volMonitor: 0.8      // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
+        property string salida: ""         // clave de la salida de audio elegida con Ctrl+S ("" = la normal)
+        property string microfono: ""      // clave del micrófono elegido ("" = el del celular)
+        property bool avanzado: true       // GUI avanzada (botón de arriba a la derecha o Ctrl+A): ms, monitor y micrófono
+        property real volMonitor: 0.8
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
         id: cfgWsrun
@@ -153,6 +154,7 @@ Item {
         motor = a
         cfg.retroceso = Math.max(50, Math.min(1000, cfg.retroceso))
         salidaGuardada()
+        if (hayMicrofonos()) { motor.microfono = cfg.microfono; leerMicrofonos() }
         avisoPlugin = ""
         if (cfg.ultimo !== "" && u.fileExist(carpetaDe(cfg.ultimo) + "/proyecto.json")) abrirProyecto(cfg.ultimo)
         else panel = "nuevo"
@@ -1112,6 +1114,44 @@ Item {
         let o = motor.salidas().find(x => x.clave === cfg.salida)
         if (o) ponerSalida(o.id)
     }
+    // ---------- Micrófono ----------
+    // Sin elegir nada se usa el del celular, aunque haya un auricular o un adaptador USB conectado.
+    // Si el elegido no está conectado, también.
+    property var microfonos: []         // los conectados: [{id, clave, tipo, texto}], los del celular primero
+    readonly property string claveMicrofono: {      // el que se va a usar, de los conectados
+        if (microfonos.some(x => x.clave === cfg.microfono)) return cfg.microfono
+        return microfonos.length > 0 ? microfonos[0].clave : ""
+    }
+    readonly property string textoMicrofono: {
+        let o = microfonos.find(x => x.clave === claveMicrofono)
+        return o ? o.texto : "Celular"
+    }
+    function hayMicrofonos() { return motor !== null && typeof motor.microfonos === "function" }
+    function leerMicrofonos() { if (hayMicrofonos()) microfonos = motor.microfonos() }
+    function abrirMicrofonos() {
+        if (!motor || grabando) return
+        if (!hayMicrofonos()) { actualizarPlugin("1.10.0", "elegir el micrófono"); return }
+        panel = "microfono"
+    }
+    function elegirMicrofono(o) {
+        cfg.microfono = o.clave
+        motor.microfono = o.clave
+        panel = ""
+        decir("Micrófono: " + o.texto)
+        if (monitoreando) tVerMicrofono.restart()
+    }
+    // Android puede no hacer caso: se mira cuál quedó abierto de verdad y, si es otro, se avisa
+    Timer { id: tVerMicrofono; interval: 700; onTriggered: r.verMicrofono() }
+    onMonitoreandoChanged: if (monitoreando) tVerMicrofono.restart()
+    onGrabandoChanged: if (grabando) tVerMicrofono.restart()
+    function verMicrofono() {
+        if (!hayMicrofonos() || (!monitoreando && !grabando)) return
+        leerMicrofonos()
+        let o = motor.microfonoEnUso()
+        if (o.clave !== undefined && claveMicrofono !== "" && o.clave !== claveMicrofono)
+            avisar("Android está usando otro micrófono: " + o.texto, true)
+    }
+
     // ---------- Monitor de la voz ----------
     readonly property bool monitoreando: motor !== null && motor.monitor === true
     function monitor() {
@@ -1357,6 +1397,8 @@ Item {
         } else if (panel === "abrir") {
             proyectosCel = proyectosLocales()
             pedirLista("/mix/proyectos", "proyectosPc")
+        } else if (panel === "microfono") {
+            leerMicrofonos()
         } else if (panel === "nuevo") {
             cNombre.text = nombreLibre()
         } else if (panel === "nombre") {
@@ -1494,7 +1536,7 @@ Item {
                 spacing: r.m
                 Boton { id: bMenu; texto: "☰"; descripcion: "Menú del proyecto"; enabled: r.motor !== null && !r.grabando; onClick: r.panel = "proyecto" }
                 Text {
-                    width: parent.width - bMenu.width - bAudios.width - bGuardar.width - r.m * 3
+                    width: parent.width - bMenu.width - bAudios.width - bGuardar.width - bModo.width - r.m * 4
                     anchors.verticalCenter: parent.verticalCenter
                     text: r.proyecto !== "" ? r.proyecto : "audio-mix"
                     color: "white"; font.pixelSize: r.f * 1.1; font.bold: true
@@ -1514,6 +1556,15 @@ Item {
                     propio: r.sinMandar
                     enabled: r.proyecto !== "" && !r.mandando && !r.grabando
                     onClick: r.mandarProyecto()
+                }
+                // Siempre a la vista: GUI simple o avanzada (lo mismo que Ctrl+A)
+                Boton {
+                    id: bModo
+                    width: r.f * 3.6
+                    texto: cfg.avanzado ? "Menos" : "Más"
+                    propio: cfg.avanzado
+                    descripcion: cfg.avanzado ? "Modo avanzado. Tocar para pasar al simple" : "Modo simple. Tocar para pasar al avanzado"
+                    onClick: r.cambiarModo()
                 }
             }
             Text {
@@ -1928,6 +1979,15 @@ Item {
                 }
                 Boton { id: bMonP; visible: r.monitoreando; width: r.f * 2.6; texto: "+"; descripcion: "Subir el volumen del monitor"; onClick: r.volumenMonitor(0.1) }
             }
+            // El micrófono con el que se graba y se monitorea
+            Boton {
+                visible: cfg.avanzado
+                width: parent.width
+                texto: "🎤 Micrófono: " + r.textoMicrofono
+                descripcion: "Elegir el micrófono"
+                enabled: r.motor !== null && !r.grabando
+                onClick: r.abrirMicrofonos()
+            }
             // Una sola fila: ⏮  -5 s  ▶/⏸  ● (o ■)  +5 s  Crear track
             Row {
                 width: parent.width
@@ -2125,6 +2185,30 @@ Item {
             Etiqueta { text: r.mezcla; color: r.cAmarillo }
             Boton { width: parent.width; propio: true; texto: "Compartir"; onClick: r.compartirMezcla() }
             Boton { width: parent.width; texto: "Cerrar"; onClick: r.mezcla = "" }
+        }
+    }
+    Panel {
+        visible: r.panel === "microfono"
+        Column {
+            width: parent.width
+            spacing: r.m
+            Etiqueta { text: "¿Con qué micrófono grabar?"; color: r.cAmarillo; font.pixelSize: r.f }
+            Repeater {
+                model: r.panel === "microfono" ? r.microfonos : []
+                Boton {
+                    required property var modelData
+                    readonly property bool usado: modelData.clave === r.claveMicrofono
+                    width: parent.width
+                    texto: (usado ? "✔ " : "") + modelData.texto
+                    propio: usado
+                    descripcion: usado ? "Elegido" : "Usar este micrófono"
+                    onClick: r.elegirMicrofono(modelData)
+                }
+            }
+            Etiqueta { visible: r.microfonos.length === 0; text: "Android no informó ningún micrófono." }
+            Etiqueta { text: "Los de auriculares Bluetooth no aparecen: Android los usa en modo llamada, y la música sonaría como por teléfono." }
+            Boton { width: parent.width; texto: "Actualizar la lista"; onClick: r.leerMicrofonos() }
+            Boton { width: parent.width; texto: "Cerrar"; onClick: r.panel = "" }
         }
     }
     Panel {

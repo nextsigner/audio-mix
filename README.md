@@ -122,6 +122,20 @@ lo saca. Mientras está, **▶** y **grabar** (también **Ctrl + G**) empiezan s
 marcador común; así se puede repetir una toma desde el mismo lugar las veces que haga falta. Sin cabezal
 caliente, todo empieza donde está el marcador, como siempre.
 
+## Modo simple y avanzado
+
+El botón de arriba a la derecha, siempre a la vista, cambia entre los dos (lo mismo que **Ctrl + A**): **Más**
+pasa al avanzado y **Menos** al simple. El avanzado suma el cuadro de ms, el monitor de la voz y el micrófono.
+
+## Micrófono
+
+audio-mix graba y monitorea con el **micrófono del celular**, aunque haya un auricular o un adaptador USB-C a
+jack conectado: Android suele tomar el micrófono del adaptador, que muchas veces no entrega ningún sonido. Para
+usar otro, en el modo avanzado está **🎤 Micrófono**, con los que haya conectados; queda guardado. Si el elegido no
+está conectado, se usa el del celular. Si Android abre otro igual, la app lo avisa. Los de auriculares Bluetooth
+no aparecen, porque Android los usa en modo llamada y la música sonaría como por teléfono. Hace falta el plugin de
+audio **1.10.0**.
+
 ## Monitor de la voz
 
 **🎧 Monitor de la voz** hace que lo que entra por el micrófono salga por los auriculares, también mientras
