@@ -61,17 +61,26 @@ reemplaza al otro clip (con su nombre y su color). Antes pregunta qué hacer con
 En las opciones de un clip (☰) hay efectos pensados para canciones, cada uno con **No** y niveles del
 **1** (suave) al **5** (fuerte). Al cambiar uno, suena el clip para escuchar cómo quedó. Se aplican en este orden:
 
+- **Cancelación de ruido**: reconoce el ruido parejo (ventilador, soplido, zumbido) y lo baja también mientras
+  se canta. Conviene que la grabación tenga alguna pausa, aunque sea corta: de ahí saca cómo es el ruido.
 - **Puerta de ruido**: calla el ruido de fondo y las respiraciones entre frases.
 - **Afinación**: lleva cada nota a la más cercana de las 12. Del 1, que corrige apenas y despacio (natural), al
   5, que la clava al instante: el efecto robótico de las canciones actuales.
-- **Ecualización**: saca los graves que embarran y suma presencia y aire, para que la voz se entienda.
+- **Ecualización general**: saca los graves que embarran y suma presencia y aire, para que la voz se entienda. El
+  nivel 3 es lo que antes era el 5; el 4 y el 5 son más intensos. Los proyectos de antes se pasan solos a los
+  niveles nuevos (el 5 queda en 3), para que suenen parecido.
+- **Ecualizador: graves, medios y agudos**: tres controles separados. Cada nivel suma 3 dB: el 5, 15 dB.
 - **Quita eses**: baja las «s» y «ch» que silban.
 - **Compresión**: empareja lo fuerte y lo suave, para que la voz se oiga pareja sobre la pista.
 - **Doblar la voz**: suma dos copias apenas corridas, una a cada lado: voz más gruesa y en estéreo.
+- **Coros**: suma de 2 a 6 voces más, repartidas a los costados.
+- **Flanger**: el barrido «de avión».
+- **Eco**: repeticiones que se van apagando, de una corta (1) a largas y muchas (5).
 - **Reverberación**: ambiente, de una pieza chica (1) a una sala grande (5). La voz pasa a sonar en estéreo.
 
 No cambian el archivo grabado: se guardan en el proyecto y se aplican también al **Crear track**. Hace falta
-el plugin de audio **1.6.0** (con el 1.5.0 andan solo ecualización, compresión y reverberación).
+el plugin de audio **1.11.0** (con el 1.6.0 no están la cancelación de ruido, el ecualizador de graves, medios y
+agudos, los coros, el flanger ni el eco, y la ecualización general llega hasta el 3).
 
 Con la pantalla apaisada, los textos y los botones son la mitad de grandes que en vertical.
 
@@ -180,8 +189,8 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
   "voces": [
     { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false,
       "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false, "corte": 0, "largo": 0,
-      "reverb": 2, "eq": 3, "comp": 2,
-      "afinacion": 2, "eses": 2, "puerta": 1, "doble": 0 }
+      "eqEscala": 2, "ruido": 2, "puerta": 1, "afinacion": 2, "eq": 3, "graves": 0, "medios": 1, "agudos": 2,
+      "eses": 2, "comp": 2, "doble": 0, "coros": 0, "flanger": 0, "eco": 1, "reverb": 2 }
   ]
 }
 ```

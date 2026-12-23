@@ -61,7 +61,7 @@ Item {
     ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida, sinGrafica,
                                         // tinte (color sin gráfica), origen (nombre del audio), nombreFijo (puesto a mano),
                                         // corte (ms borrados al comienzo), largo (ms que suenan, 0 = hasta el final), total,
-                                        // reverb, eq, comp, afinacion, eses, puerta, doble: efectos de 0 a 5
+                                        // y los de "efectos" (ruido, puerta, eq, eco…), de 0 a 5
 
     Settings {
         id: cfg
@@ -188,10 +188,10 @@ Item {
         function onGrabada(id, archivo, inicio, duracion) {
             let nombre = archivo.slice(archivo.lastIndexOf("/") + 1)
             let titulo = r.tituloVoz()
-            pistas.append({ pid: id, esPista: false, titulo: titulo, archivo: nombre, inicio: inicio,
+            pistas.append(Object.assign(r.efectosDe({}), { pid: id, esPista: false, titulo: titulo, archivo: nombre, inicio: inicio,
                             tinte: r.tinteLibre(), origen: titulo + ".wav", nombreFijo: false,
-                            corte: 0, largo: 0, total: duracion, reverb: 0, eq: 0, comp: 0, afinacion: 0, eses: 0, puerta: 0, doble: 0,
-                            duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false })
+                            corte: 0, largo: 0, total: duracion,
+                            duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false }))
             r.elegir(id)
             r.cambio()
             lista.positionViewAtEnd()
@@ -288,10 +288,9 @@ Item {
                   tinte: colores.indexOf(p.tinte) >= 0 ? p.tinte : tinteLibre(),
                   origen: String(p.origen || titulo + ext), nombreFijo: p.nombreFijo === true,
                   corte: corte, largo: largo, total: 0,
-                  reverb: nivelDe(p.reverb), eq: nivelDe(p.eq), comp: nivelDe(p.comp),
-                  afinacion: nivelDe(p.afinacion), eses: nivelDe(p.eses), puerta: nivelDe(p.puerta), doble: nivelDe(p.doble),
                   inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false,
                   sinGrafica: p.sinGrafica === true }
+        Object.assign(o, efectosDe(p))
         if (efectos.some(k => o[k] > 0) && hayEfectos()) mandarEfectos(id, o)
         if (o.esPista) pistas.insert(0, o); else pistas.append(o)
         return id
@@ -357,16 +356,30 @@ Item {
     // No toca el archivo: se guarda qué parte suena, y se puede recuperar desde las opciones.
     // ---------- Efectos de voz ----------
     // En el orden en que se aplican
-    readonly property var efectos: ["puerta", "afinacion", "eq", "eses", "comp", "doble", "reverb"]
-    readonly property var nombresEfecto: ({ puerta: "Puerta de ruido", afinacion: "Afinación", eq: "Ecualización", eses: "Quita eses",
-                                            comp: "Compresión", doble: "Doblar la voz", reverb: "Reverberación" })
-    readonly property var nuevos: ["afinacion", "eses", "puerta", "doble"]      // desde el plugin 1.6.0
+    readonly property var efectos: ["ruido", "puerta", "afinacion", "eq", "graves", "medios", "agudos", "eses", "comp",
+                                    "doble", "coros", "flanger", "eco", "reverb"]
+    readonly property var nombresEfecto: ({ ruido: "Cancelación de ruido", puerta: "Puerta de ruido", afinacion: "Afinación",
+                                            eq: "Ecualización general", graves: "Ecualizador: graves",
+                                            medios: "Ecualizador: medios", agudos: "Ecualizador: agudos", eses: "Quita eses",
+                                            comp: "Compresión", doble: "Doblar la voz", coros: "Coros", flanger: "Flanger", eco: "Eco",
+                                            reverb: "Reverberación" })
+    readonly property var nuevos: ["afinacion", "eses", "puerta", "doble"]                                  // desde el plugin 1.6.0
+    readonly property var nuevos111: ["ruido", "graves", "medios", "agudos", "coros", "flanger", "eco"]     // desde el 1.11.0
+    function hay111() { return motor !== null && typeof motor.listaEfectos === "function" }
+    // Niveles de un clip guardado. Hasta el plugin 1.10 la ecualización era más suave: su 5 es el 3 de
+    // ahora. Los proyectos de antes (sin eqEscala) se pasan a la escala nueva para que suenen parecido.
+    function efectosDe(p) {
+        let o = {}
+        for (let k of efectos) o[k] = nivelDe(p[k])
+        if (o.eq > 0 && p.eqEscala !== 2) o.eq = Math.max(1, Math.round(o.eq * 3 / 5))
+        return o
+    }
     function mandarEfectos(pid, p) {
-        if (typeof motor.efectosVoz === "function") {
-            let m = {}
-            for (let k of efectos) m[k] = p[k]
-            motor.efectosVoz(pid, m)
-        } else motor.efectos(pid, p.reverb, p.eq, p.comp)
+        let m = {}
+        for (let k of efectos) m[k] = p[k]
+        if (!hay111()) m.eq = Math.min(5, Math.round(m.eq * 5 / 3))       // plugin viejo: su escala
+        if (typeof motor.efectosVoz === "function") motor.efectosVoz(pid, m)
+        else motor.efectos(pid, m.reverb, m.eq, m.comp)
     }
     property int oirEfecto: 0           // al terminar de prepararse, se escucha
     function nivelDe(v) { return Math.max(0, Math.min(5, Math.round(Number(v) || 0))) }
@@ -375,6 +388,10 @@ Item {
         if (i < 0 || i >= pistas.count || grabando) return
         if (!hayEfectos()) { actualizarPlugin("1.5.0", "usar efectos"); return }
         if (nuevos.indexOf(cual) >= 0 && typeof motor.efectosVoz !== "function") { actualizarPlugin("1.6.0", "usar " + nombresEfecto[cual].toLowerCase()); return }
+        if (nivel > 0 && !hay111() && (nuevos111.indexOf(cual) >= 0 || (cual === "eq" && nivel > 3))) {
+            actualizarPlugin("1.11.0", "usar " + nombresEfecto[cual].toLowerCase() + (cual === "eq" ? " " + nivel : ""))
+            return
+        }
         pistas.setProperty(i, cual, nivel)
         let p = pistas.get(i)
         mandarEfectos(p.pid, p)
@@ -637,8 +654,8 @@ Item {
             let p = pistas.get(i)
             let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
                       tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
-                      reverb: p.reverb, eq: p.eq, comp: p.comp,
-                      afinacion: p.afinacion, eses: p.eses, puerta: p.puerta, doble: p.doble }
+                      eqEscala: 2 }
+            for (let k of efectos) d[k] = p[k]
             if (p.esPista) o.pista = d; else o.voces.push(d)
         }
         return o
