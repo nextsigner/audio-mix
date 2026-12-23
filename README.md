@@ -78,8 +78,15 @@ En las opciones de un clip (☰) hay efectos pensados para canciones, cada uno c
 - **Eco**: repeticiones que se van apagando, de una corta (1) a largas y muchas (5).
 - **Reverberación**: ambiente, de una pieza chica (1) a una sala grande (5). La voz pasa a sonar en estéreo.
 
+- **Ambiente**: el lugar o el aparato por donde suena la voz. Se elige uno y cuánto se nota: **Baño**, **Catedral**,
+  **Estadio**, **Túnel**, **Teléfono**, **Radio vieja** (con su soplido), **Bajo el agua** y **Otra habitación**. El eco
+  y la reverberación agregan espacio sin cambiar la voz; el ambiente además le da el color del lugar.
+
+El botón **🎧 Escuchando**, fijo arriba de las opciones, elige si al probar se oye **solo este** audio o **todo**.
+Queda guardado, y al cerrar las opciones siempre vuelve a sonar todo.
+
 No cambian el archivo grabado: se guardan en el proyecto y se aplican también al **Crear track**. Hace falta
-el plugin de audio **1.11.0** (con el 1.6.0 no están la cancelación de ruido, el ecualizador de graves, medios y
+el plugin de audio **1.12.0** (con el 1.11.0 no están los ambientes; con el 1.6.0 no están la cancelación de ruido, el ecualizador de graves, medios y
 agudos, los coros, el flanger ni el eco, y la ecualización general llega hasta el 3).
 
 Con la pantalla apaisada, los textos y los botones son la mitad de grandes que en vertical.
@@ -100,6 +107,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **↑ ↓ ← →** en una pregunta | Marcan otro botón (se dice cuál); **Enter** aprieta el marcado y **Escape** es No |
 | **Ctrl + Z** | Deshace el último cambio, de a uno: un clip grabado, uno borrado (vuelve), un movimiento, un corte, una unión, el volumen, un efecto, un nombre… Un arrastre cuenta como un solo paso. Guarda hasta 100 |
 | **Ctrl + Y** | Rehace lo deshecho con Ctrl + Z. Si después de deshacer se hace otro cambio, ya no se puede rehacer |
+| **Ctrl + D** | Duplica el clip elegido justo debajo, en el mismo momento y con el mismo volumen, efectos y cortes. También está en las opciones del clip |
 | **Ctrl + G** | Graba un clip desde el marcador, o deja de grabar |
 | **Ctrl + A** | Cambia entre la GUI **simple** y la **avanzada** (queda guardado). La avanzada muestra además el cuadro de **ms** y el monitor de la voz 🎧 |
 | **Ctrl + C** | Captura toda la pantalla de audio-mix y pregunta si compartir la imagen (WhatsApp, Drive…) |
@@ -190,7 +198,8 @@ En la PC, en `wsrun/proyectos/<nombre>/`, con los mismos archivos.
     { "archivo": "voz_2026-12-17_22-40-00_15.wav", "titulo": "Voz 1", "inicio": 82000, "volumen": 1, "callada": false, "sinGrafica": false,
       "tinte": "#4da6ff", "origen": "Voz 1.wav", "nombreFijo": false, "corte": 0, "largo": 0,
       "eqEscala": 2, "ruido": 2, "puerta": 1, "afinacion": 2, "eq": 3, "graves": 0, "medios": 1, "agudos": 2,
-      "eses": 2, "comp": 2, "doble": 0, "coros": 0, "flanger": 0, "eco": 1, "reverb": 2 }
+      "eses": 2, "comp": 2, "doble": 0, "coros": 0, "flanger": 0, "eco": 1, "reverb": 2,
+      "ambiente": 0, "lugar": "catedral" }
   ]
 }
 ```

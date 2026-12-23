@@ -61,7 +61,7 @@ Item {
     ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida, sinGrafica,
                                         // tinte (color sin gráfica), origen (nombre del audio), nombreFijo (puesto a mano),
                                         // corte (ms borrados al comienzo), largo (ms que suenan, 0 = hasta el final), total,
-                                        // y los de "efectos" (ruido, puerta, eq, eco…), de 0 a 5
+                                        // y los de "efectos" (ruido, puerta, eq, eco…), de 0 a 5, y "lugar" (el del efecto ambiente)
 
     Settings {
         id: cfg
@@ -80,6 +80,7 @@ Item {
         property string microfono: ""      // clave del micrófono elegido ("" = el del celular)
         property bool avanzado: true       // GUI avanzada (botón de arriba a la derecha o Ctrl+A): ms, monitor y micrófono
         property real volMonitor: 0.8
+        property bool soloClip: false      // en las opciones de un audio: escuchar solo ese, o todo
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
         id: cfgWsrun
@@ -357,26 +358,33 @@ Item {
     // ---------- Efectos de voz ----------
     // En el orden en que se aplican
     readonly property var efectos: ["ruido", "puerta", "afinacion", "eq", "graves", "medios", "agudos", "eses", "comp",
-                                    "doble", "coros", "flanger", "eco", "reverb"]
+                                    "doble", "coros", "flanger", "eco", "reverb", "ambiente"]
     readonly property var nombresEfecto: ({ ruido: "Cancelación de ruido", puerta: "Puerta de ruido", afinacion: "Afinación",
                                             eq: "Ecualización general", graves: "Ecualizador: graves",
                                             medios: "Ecualizador: medios", agudos: "Ecualizador: agudos", eses: "Quita eses",
                                             comp: "Compresión", doble: "Doblar la voz", coros: "Coros", flanger: "Flanger", eco: "Eco",
-                                            reverb: "Reverberación" })
+                                            reverb: "Reverberación", ambiente: "Ambiente" })
+    // Dónde o por dónde suena, para el efecto ambiente. Las claves son las del plugin (listaLugares)
+    readonly property var lugares: ["bano", "catedral", "estadio", "tunel", "telefono", "radio", "agua", "pared"]
+    readonly property var nombresLugar: ({ bano: "Baño", catedral: "Catedral", estadio: "Estadio", tunel: "Túnel", telefono: "Teléfono",
+                                           radio: "Radio vieja", agua: "Bajo el agua", pared: "Otra habitación" })
+    readonly property var clavesEfectos: efectos.concat(["lugar"])
+    function valorEfecto(k, v) { return k === "lugar" ? (lugares.indexOf(v) >= 0 ? v : "catedral") : nivelDe(v) }
     readonly property var nuevos: ["afinacion", "eses", "puerta", "doble"]                                  // desde el plugin 1.6.0
     readonly property var nuevos111: ["ruido", "graves", "medios", "agudos", "coros", "flanger", "eco"]     // desde el 1.11.0
     function hay111() { return motor !== null && typeof motor.listaEfectos === "function" }
+    function hay112() { return motor !== null && typeof motor.listaLugares === "function" }
     // Niveles de un clip guardado. Hasta el plugin 1.10 la ecualización era más suave: su 5 es el 3 de
     // ahora. Los proyectos de antes (sin eqEscala) se pasan a la escala nueva para que suenen parecido.
     function efectosDe(p) {
         let o = {}
-        for (let k of efectos) o[k] = nivelDe(p[k])
+        for (let k of clavesEfectos) o[k] = valorEfecto(k, p[k])
         if (o.eq > 0 && p.eqEscala !== 2) o.eq = Math.max(1, Math.round(o.eq * 3 / 5))
         return o
     }
     function mandarEfectos(pid, p) {
         let m = {}
-        for (let k of efectos) m[k] = p[k]
+        for (let k of clavesEfectos) m[k] = p[k]
         if (!hay111()) m.eq = Math.min(5, Math.round(m.eq * 5 / 3))       // plugin viejo: su escala
         if (typeof motor.efectosVoz === "function") motor.efectosVoz(pid, m)
         else motor.efectos(pid, m.reverb, m.eq, m.comp)
@@ -392,12 +400,25 @@ Item {
             actualizarPlugin("1.11.0", "usar " + nombresEfecto[cual].toLowerCase() + (cual === "eq" ? " " + nivel : ""))
             return
         }
+        if (nivel > 0 && cual === "ambiente" && !hay112()) { actualizarPlugin("1.12.0", "usar ambientes"); return }
         pistas.setProperty(i, cual, nivel)
         let p = pistas.get(i)
         mandarEfectos(p.pid, p)
         oirEfecto = p.pid
         cambio()
         decir(nombresEfecto[cual] + (nivel === 0 ? ": no" : " " + nivel))
+    }
+    // Elegir un lugar con el ambiente apagado lo prende en 3
+    function ponerLugar(i, lugar) {
+        if (i < 0 || i >= pistas.count || grabando) return
+        if (!hay112()) { actualizarPlugin("1.12.0", "usar ambientes"); return }
+        pistas.setProperty(i, "lugar", lugar)
+        if (pistas.get(i).ambiente === 0) pistas.setProperty(i, "ambiente", 3)
+        let p = pistas.get(i)
+        mandarEfectos(p.pid, p)
+        oirEfecto = p.pid
+        cambio()
+        decir(nombresLugar[lugar] + " " + p.ambiente)
     }
     function pluginAlMenos(v) {
         let a = String(typeof plugins !== "undefined" && plugins.version ? plugins.version(nombrePlugin) : "").split(".").map(Number)
@@ -532,9 +553,43 @@ Item {
     }
     function callar(i) {
         let p = pistas.get(i)
-        motor.silenciar(p.pid, !p.callada)
         pistas.setProperty(i, "callada", !p.callada)
+        aplicarSilencios()
         cambio()
+    }
+    // ---------- Escuchar solo el clip de las opciones ----------
+    // Calla a los demás en el mezclador, sin tocar el proyecto. Al cerrar las opciones vuelve a sonar todo.
+    readonly property int solo: opciones !== 0 && cfg.soloClip ? opciones : 0
+    onSoloChanged: aplicarSilencios()
+    function aplicarSilencios() {
+        if (!motor) return
+        let uno = solo !== 0 && indice(solo) >= 0
+        for (let i = 0; i < pistas.count; i++) {
+            let p = pistas.get(i)
+            motor.silenciar(p.pid, uno ? p.pid !== solo : p.callada)
+        }
+    }
+    function alternarSolo() {
+        cfg.soloClip = !cfg.soloClip
+        decir(cfg.soloClip ? "Solo este audio" : "Todo")
+    }
+    // ---------- Duplicar (Ctrl+D) ----------
+    // La copia queda justo debajo, en el mismo momento, con el mismo volumen, efectos y cortes.
+    // Usa el mismo WAV: no ocupa más lugar.
+    function duplicar(i) {
+        if (grabando || !motor || proyecto === "") return
+        if (i < 0 || i >= pistas.count || pistas.get(i).esPista) { decir("Elegí un clip para duplicar"); avisar("Elegí un clip para duplicar", true); return }
+        let d = datosDe(pistas.get(i))
+        let base = d.titulo.replace(/ copia( \d+)?$/, "") + " copia", titulo = base
+        let usado = (t) => { for (let k = 0; k < pistas.count; k++) if (pistas.get(k).titulo === t) return true; return false }
+        for (let n = 2; usado(titulo); n++) titulo = base + " " + n
+        let id = ponerPista(Object.assign(d, { esPista: false, titulo: titulo, tinte: tinteLibre() }))
+        pistas.move(pistas.count - 1, i + 1, 1)
+        elegir(id)
+        lista.positionViewAtIndex(i + 1, ListView.Contain)
+        cambio()
+        decir("Clip duplicado: " + titulo)
+        avisar("Clip duplicado: " + titulo)
     }
     // Cambia el orden de las voces. La pista queda siempre arriba.
     function puedeMover(i, cuanto) {
@@ -648,14 +703,18 @@ Item {
     }
 
     // ---------- Proyecto en el celular ----------
+    function datosDe(p) {
+        let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
+                  tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
+                  eqEscala: 2 }
+        for (let k of clavesEfectos) d[k] = p[k]
+        return d
+    }
     function datosProyecto() {
         let o = { app: "audio-mix", version: 1, nombre: proyecto, fecha: Date.now(), pista: null, voces: [], track: track }
         for (let i = 0; i < pistas.count; i++) {
             let p = pistas.get(i)
-            let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
-                      tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
-                      eqEscala: 2 }
-            for (let k of efectos) d[k] = p[k]
+            let d = datosDe(p)
             if (p.esPista) o.pista = d; else o.voces.push(d)
         }
         return o
@@ -755,7 +814,7 @@ Item {
             let callada = d.callada === true
             if (pistas.get(i).callada !== callada) { pistas.setProperty(i, "callada", callada); motor.silenciar(p.pid, callada) }
             let ef = false
-            for (let k of efectos) { let n = nivelDe(d[k]); if (pistas.get(i)[k] !== n) { pistas.setProperty(i, k, n); ef = true } }
+            for (let k of clavesEfectos) { let n = valorEfecto(k, d[k]); if (pistas.get(i)[k] !== n) { pistas.setProperty(i, k, n); ef = true } }
             if (ef && hayEfectos()) mandarEfectos(p.pid, pistas.get(i))
         }
         for (let k = pistas.count - 1; k >= 0; k--) {          // lo que no está en la foto
@@ -767,6 +826,8 @@ Item {
             if (k >= 0 && k !== n) pistas.move(k, n, 1)
         }
         elegir(indice(elegida) >= 0 ? elegida : 0)
+        if (opciones !== 0) { indiceOpciones = indice(opciones); if (indiceOpciones < 0) opciones = 0 }
+        aplicarSilencios()
         estadoActual = texto
         cambio()
         restaurando = false
@@ -846,6 +907,7 @@ Item {
         let o = datosProyecto()
         let archivos = o.voces.map(v => v.archivo)
         if (o.pista) archivos.unshift(o.pista.archivo)
+        archivos = archivos.filter((a, k) => archivos.indexOf(a) === k)        // los clips duplicados comparten el audio
         // Se sube una copia del JSON: el de la carpeta puede cambiar mientras tanto
         let copia = carpeta + "/.mandar.json"
         if (!u.setFile(copia, JSON.stringify(o, null, 2))) { avisar("No se pudo preparar el proyecto", true); return }
@@ -904,6 +966,7 @@ Item {
                 if (!o || !Array.isArray(o.voces)) { fin("el proyecto está dañado"); return }
                 let archivos = o.voces.map(v => String(v.archivo))
                 if (o.pista) archivos.unshift(String(o.pista.archivo))
+                archivos = archivos.filter((a, k) => archivos.indexOf(a) === k)
                 if (archivos.some(a => a.indexOf("/") >= 0 || a[0] === ".")) { fin("el proyecto está dañado"); return }
                 let faltan = archivos.filter(a => r.red.bytes(carpeta + "/" + a) !== tam[a])
                 let n = 0
@@ -1101,6 +1164,7 @@ Item {
                 if (pistas.get(i).esPista) { r.decir("La pista no se borra con Suprimir"); r.avisar("La pista no se borra con Suprimir", true); return }
                 r.pedirBorrar(i)
             } }
+    Tecla { sequence: "Ctrl+D"; autoRepeat: false; enabled: r.flechas && !r.escribiendo; onApretada: r.duplicar(r.indiceElegida) }
     Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacer() }
     Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerCambio() }
     Tecla { sequence: "Left"; onApretada: r.costado(-100) }
@@ -2054,6 +2118,14 @@ Item {
         readonly property int i: r.indiceOpciones
         readonly property var p: r.opciones !== 0 && i >= 0 && i < pistas.count ? pistas.get(i) : null
         visible: p !== null
+        // Queda fijo arriba mientras se recorren los efectos
+        cabecera: Boton {
+            width: parent.width
+            texto: cfg.soloClip ? "🎧 Escuchando: solo este" : "🎧 Escuchando: todo"
+            propio: cfg.soloClip
+            descripcion: cfg.soloClip ? "tocar para escuchar todo" : "tocar para escuchar solo este audio"
+            onClick: r.alternarSolo()
+        }
         Column {
             width: parent.width
             spacing: r.m
@@ -2082,6 +2154,7 @@ Item {
                 Boton { width: (parent.width - r.m) / 2; texto: "⤒ Unir arriba"; descripcion: "Unir con el clip de arriba"; enabled: r.puedeUnir(pOpciones.i, -1); onClick: { let i = pOpciones.i; r.opciones = 0; r.pedirUnir(i, -1) } }
                 Boton { width: (parent.width - r.m) / 2; texto: "⤓ Unir abajo"; descripcion: "Unir con el clip de abajo"; enabled: r.puedeUnir(pOpciones.i, 1); onClick: { let i = pOpciones.i; r.opciones = 0; r.pedirUnir(i, 1) } }
             }
+            Boton { visible: pOpciones.p !== null && !pOpciones.p.esPista; width: parent.width; texto: "Duplicar abajo"; descripcion: "Copia el clip debajo, con sus efectos"; onClick: { let i = pOpciones.i; r.opciones = 0; r.duplicar(i) } }
             Boton { width: parent.width; texto: "Cambiar nombre"; onClick: { r.opciones = 0; r.panel = "nombre" } }
             // Efectos (solo voces): 0 apagado, 1 suave … 5 fuerte
             Repeater {
@@ -2093,6 +2166,24 @@ Item {
                     width: parent.width
                     spacing: r.m * 0.5
                     Etiqueta { text: r.nombresEfecto[ef.modelData] + ": " + (ef.nivel === 0 ? "no" : ef.nivel); Accessible.ignored: true }
+                    Grid {          // el ambiente, además, tiene un lugar
+                        visible: ef.modelData === "ambiente"
+                        width: parent.width
+                        columns: 2
+                        spacing: r.m * 0.5
+                        Repeater {
+                            model: ef.modelData === "ambiente" ? r.lugares : []
+                            Boton {
+                                required property string modelData
+                                readonly property bool es: ef.nivel > 0 && pOpciones.p !== null && pOpciones.p.lugar === modelData
+                                width: (parent.width - r.m * 0.5) / 2
+                                texto: r.nombresLugar[modelData]
+                                propio: es
+                                descripcion: "Ambiente" + (es ? ", elegido" : "")
+                                onClick: r.ponerLugar(pOpciones.i, modelData)
+                            }
+                        }
+                    }
                     Row {
                         width: parent.width
                         spacing: r.m * 0.5
@@ -2461,6 +2552,9 @@ Item {
     }
     component Panel: Rectangle {
         default property alias contenido: caja.data
+        property alias cabecera: arriba.data        // opcional: no se desplaza con lo demás
+        readonly property real altoCabecera: arriba.childrenRect.height > 0 ? arriba.childrenRect.height + r.m : 0
+        id: pnl
         anchors.fill: parent
         z: 100
         color: "#e0000000"
@@ -2468,11 +2562,13 @@ Item {
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(parent.width - r.m * 4, r.f * 28)
-            height: Math.min(caja.childrenRect.height + r.f * 2, parent.height - r.m * 4)
+            height: Math.min(caja.childrenRect.height + pnl.altoCabecera + r.f * 2, parent.height - r.m * 4)
             color: "black"; border.color: "white"; border.width: 2; radius: r.m
+            Item { id: arriba; x: r.f; y: r.f; width: parent.width - r.f * 2; height: childrenRect.height }
             Flickable {
                 anchors.fill: parent
                 anchors.margins: r.f
+                anchors.topMargin: r.f + pnl.altoCabecera
                 contentHeight: caja.childrenRect.height
                 clip: true
                 Item { id: caja; width: parent.width; height: childrenRect.height }
