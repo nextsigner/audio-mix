@@ -299,7 +299,7 @@ Item {
     // Copia el audio a la carpeta del proyecto y lo agrega
     function usarAudio(ruta, comoPista) {
         if (proyecto === "") { panel = "nuevo"; return }
-        if (grabando) return
+        if (grabando || faltaParaOgg(ruta)) return
         let original = ruta.slice(ruta.lastIndexOf("/") + 1)
         let ext = (/\.[^.]+$/.exec(original) || [".mp3"])[0].toLowerCase()
         let base = limpiarNombre(sinExtension(original)) || "audio"
@@ -424,6 +424,13 @@ Item {
         let a = String(typeof plugins !== "undefined" && plugins.version ? plugins.version(nombrePlugin) : "").split(".").map(Number)
         let b = v.split(".").map(Number)
         for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]
+        return true
+    }
+    // Formatos con los que se trabaja. Para leer los .ogg hace falta el plugin 1.13.0
+    readonly property var filtroAudios: ["*.mp3", "*.wav", "*.ogg"]
+    function faltaParaOgg(ruta) {
+        if (!/\.ogg$/i.test(ruta) || motor === null || typeof motor.formatos === "function") return false
+        actualizarPlugin("1.13.0", "usar audios ogg")
         return true
     }
     function puedeCortar() { return motor !== null && typeof motor.recortar === "function" }
@@ -1007,7 +1014,7 @@ Item {
         let sd = doc.replace(/\/Documents$/, "")
         let L = []
         for (let c of [carpetaAudios, doc + "/wsrungui", doc + "/Grabaciones", sd + "/Music", sd + "/Download"]) {
-            let x = u.getFileList(c, ["*.mp3", "*.wav"])
+            let x = u.getFileList(c, filtroAudios)
             for (let i = 0; i < x.length; i++) {
                 let ruta = String(x[i])
                 L.push({ ruta: ruta, nombre: ruta.slice(ruta.lastIndexOf("/") + 1), carpeta: c.slice(c.lastIndexOf("/") + 1) })
@@ -1051,7 +1058,7 @@ Item {
         function onFallo(error) { r.avisar(error, true) }
     }
     function previa(ruta) {
-        if (grabando || !motor || ruta === "") return
+        if (grabando || !motor || ruta === "" || faltaParaOgg(ruta)) return
         if (sonando) motor.pausar()
         if (ruta === oidaRuta) {
             if (oidoLeyendo) return
@@ -1327,11 +1334,11 @@ Item {
             if (r.flechas) r.avanzarPista(d)
         })
     }
-    // Título y formato: puede haber un mp3 y un wav con el mismo nombre
+    // Título y formato: puede haber un mp3, un wav y un ogg con el mismo nombre
     function claveDe(titulo, archivo) { return String(titulo).replace(/\.[^.]*$/, "") + (/\.[^.]+$/.exec(archivo) || [""])[0].toLowerCase() }
     function avanzarPista(d) {
         let n = pistasPc.length
-        if (n === 0) { avisar("No hay audios mp3 o wav en la carpeta audio-mix/pistas de wsrun", true); return }
+        if (n === 0) { avisar("No hay audios mp3, wav u ogg en la carpeta audio-mix/pistas de wsrun", true); return }
         let actual = pistaPedida !== "" ? claveDe(pistaPedida, pistaPedida) : hayPista ? claveDe(pistas.get(0).origen, pistas.get(0).origen) : ""
         let i = pistasPc.findIndex(a => claveDe(a.nombre, a.nombre) === actual)
         i = i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n
@@ -1363,7 +1370,7 @@ Item {
     }
     function cambiarPista(nombre) {
         pistaPedida = ""
-        if (grabando || mandando || proyecto === "") return
+        if (grabando || mandando || proyecto === "" || faltaParaOgg(nombre)) return
         let ruta = carpetaPistas + "/" + nombre
         let carpeta = carpetaDe(proyecto) + "/"
         let vieja = null
@@ -1416,7 +1423,7 @@ Item {
     property string textoSubida: ""
     function leerDescargas() {
         let L = []
-        let x = u.getFileList(carpetaDescargas, ["*.mp3", "*.wav"])
+        let x = u.getFileList(carpetaDescargas, filtroAudios)
         for (let i = 0; i < x.length; i++) {
             let ruta = String(x[i])
             L.push({ ruta: ruta, nombre: ruta.slice(ruta.lastIndexOf("/") + 1) })
@@ -2353,7 +2360,7 @@ Item {
         titulo: "Descargas del celular"
         onVolver: r.panel = "audios"
         modelo: r.descargas
-        textoVacio: "No hay audios mp3 o wav en " + r.carpetaDescargas
+        textoVacio: "No hay audios mp3, wav u ogg en " + r.carpetaDescargas
         fila: Rectangle {
             id: fd
             readonly property bool esta: r.subiendo === modelData.ruta
@@ -2384,7 +2391,7 @@ Item {
         visible: r.panel === "audios"
         titulo: "Audios"
         pestanas: ["En la PC", "En el celular"]
-        textoVacio: pestana === 1 ? "No hay audios mp3 o wav en el celular."
+        textoVacio: pestana === 1 ? "No hay audios mp3, wav u ogg en el celular."
                     : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC."
         modelo: pestana === 0 ? r.audiosPc : r.audiosCel
         onPestanaChanged: if (visible) { r.pararPrevia(); r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }

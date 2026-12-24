@@ -27,7 +27,8 @@ actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
    **▶ Escuchar** lo reproduce antes de decidir, con pausa (también con **Espacio**) y saltos de 10 segundos; si
    está solo en la PC, primero lo baja.
    Para sumar a la PC un audio que está en las descargas del celular: **⬆ Subir uno de Descargas**. Queda en
-   la lista de la PC, listo para usar de pista. Solo se trabaja con archivos **mp3 y wav**.
+   la lista de la PC, listo para usar de pista. Se trabaja con archivos **mp3, wav y ogg**. Para los
+   ogg hacen falta el plugin de audio **1.13.0** y wsrun **1.8**.
 3. Mover el **marcador** tocando la regla o una pista, o con -5 s y +5 s.
 4. **Grabar** (el círculo rojo, o **Ctrl + G**): suena la pista desde el marcador y se graba un clip. Con el cuadrado rojo (o **Ctrl + G** otra vez), el clip aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
@@ -125,7 +126,7 @@ Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **R
 **↑** y **↓** eligen de a un audio por vez, la pista arriba de todo y los clips debajo, y dicen su nombre. Sin
 nada elegido, **↓** elige la pista y **↑** el último clip.
 
-**Ctrl + ↑** y **Ctrl + ↓** cambian la canción de la pista por otra de los audios mp3 y wav de la carpeta
+**Ctrl + ↑** y **Ctrl + ↓** cambian la canción de la pista por otra de los audios mp3, wav y ogg de la carpeta
 `audio-mix/pistas` de wsrun, en orden alfabético. Al frenar en una, se baja (solo la primera vez) y queda
 puesta, con el mismo volumen; si estaba sonando, sigue sonando. Los clips no se tocan. Hace falta wsrun
 **1.6** o más nuevo.
