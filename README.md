@@ -111,6 +111,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **Ctrl + B** | Bloquea o desbloquea el audio elegido, sea la pista o un clip, y lo dice. Bloqueado no se puede correr |
 | **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
 | **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
+| **Tab** | Cambia qué desplazan las flechas de los costados: el cabezal, el cabezal caliente o el audio elegido (ver abajo) |
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
 | **↑** **↓** | Eligen el audio de arriba o el de abajo, de a uno |
 | **Ctrl + ↑** **↓** | Otra canción para la pista (ver abajo) |
@@ -142,6 +143,18 @@ puesta, con el mismo volumen; si estaba sonando, sigue sonando. Los clips no se 
 **1.6** o más nuevo.
 
 **−**, **Todo** y **+** cambian el zoom. Arrastrar una pista desplaza la canción.
+
+### Tab: desplazar el cabezal o el audio
+
+**← →** (500 ms), **Shift + ← →** (100 ms) y **Ctrl + ← →** (20 ms) desplazan al principio el audio elegido. Cada
+toque de **Tab** pasa al siguiente y lo dice en voz alta:
+
+1. **Desplazar cabezal**: el marcador amarillo.
+2. **Desplazar cabezal caliente**: la línea roja, solo si está puesta. Si no, se saltea.
+3. **Desplazar clip** o **Desplazar pista**: el último audio elegido.
+
+El cabezal que se está desplazando se ve el doble de ancho. Al elegir otro audio, o al grabar o duplicar un clip,
+las flechas vuelven a mover el audio. Si se saca el cabezal caliente mientras se lo desplaza, pasan al cabezal común.
 
 ## Cabezal caliente
 

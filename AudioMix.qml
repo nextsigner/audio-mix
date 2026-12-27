@@ -233,6 +233,10 @@ Item {
         return -1
     }
     function elegir(pid) {
+        if (pid !== 0) {
+            if (pid !== elegida) objetivo = "audio"     // al elegir otro audio, las flechas lo mueven a él
+            ultimaElegida = pid
+        }
         elegida = pid
         indiceElegida = indice(pid)
     }
@@ -874,6 +878,8 @@ Item {
         motor.limpiar()
         pistas.clear()
         elegir(0)
+        ultimaElegida = 0
+        objetivo = "audio"
         pistaPedida = ""
         sonarAlCargar = 0
         escucharPronto.stop()
@@ -1321,15 +1327,46 @@ Item {
     property bool ctrlApretado: false
     function conCtrl(e) { return (e.modifiers & Qt.ControlModifier) !== 0 || ctrlApretado }
     Keys.onPressed: (e) => {
-        if (e.key === Qt.Key_Control) r.ctrlApretado = true
-        else if (e.key === Qt.Key_Tab) { r.tabApretada = true; e.accepted = true }
+        if (e.key === Qt.Key_Control) { r.ctrlApretado = true; r.tabUsada = true }
+        else if (e.key === Qt.Key_Tab) {
+            if (!e.isAutoRepeat) { r.tabApretada = true; r.tabUsada = r.conCtrl(e) }
+            e.accepted = true
+        }
     }
     Keys.onReleased: (e) => {
         if (e.isAutoRepeat) return
-        if (e.key === Qt.Key_Tab) { r.tabApretada = false; e.accepted = true }
+        if (e.key === Qt.Key_Tab) {
+            let sola = r.tabApretada && !r.tabUsada
+            r.tabApretada = false
+            e.accepted = true
+            if (sola && r.flechas && !r.escribiendo) r.siguienteObjetivo()
+        }
         else if (e.key === Qt.Key_Control) { r.tabApretada = false; r.ctrlApretado = false }
     }
+    // ---------- Tab: qué desplazan las flechas de los costados ----------
+    // Cada toque pasa al siguiente: el cabezal, el cabezal caliente (si está puesto) y el último
+    // audio elegido. Se cambia al soltar Tab, porque Ctrl+Tab+flecha corta.
+    property string objetivo: "audio"   // "audio", "cabezal" o "caliente"
+    property int ultimaElegida: 0       // pid del último audio elegido, aunque ya no lo esté
+    property bool tabUsada: false       // esta vez Tab se apretó junto con Ctrl
+    onCalienteChanged: if (caliente < 0 && objetivo === "caliente") objetivo = "cabezal"
+    function siguienteObjetivo() {
+        if (objetivo === "audio") { objetivo = "cabezal"; decir("Desplazar cabezal"); return }
+        if (objetivo === "cabezal" && caliente >= 0) { objetivo = "caliente"; decir("Desplazar cabezal caliente"); return }
+        if (pistas.count === 0) { objetivo = "cabezal"; decir("Desplazar cabezal"); return }
+        if (indiceElegida < 0) elegir(pistas.get(Math.max(0, indice(ultimaElegida))).pid)
+        objetivo = "audio"
+        lista.positionViewAtIndex(indiceElegida, ListView.Contain)
+        decir(pistas.get(indiceElegida).esPista ? "Desplazar pista" : "Desplazar clip")
+    }
+    function moverCaliente(ms) {
+        caliente = Math.max(0, Math.round(caliente + ms))
+        let x = (caliente - desde) * pxMs
+        if (x < 0 || x > zonaPistas.width * 0.92) desplazar(caliente - anchoMs * 0.1)
+    }
     function costado(ms) {
+        if (objetivo === "cabezal") { moverMarcador(ms); return }
+        if (objetivo === "caliente") { moverCaliente(ms); return }
         if (indiceElegida < 0 || indiceElegida >= pistas.count) return
         if (pistas.get(indiceElegida).bloqueada) { avisarBloqueo(indiceElegida); return }
         moverYEscuchar(indiceElegida, pistas.get(indiceElegida).inicio + ms)
@@ -1983,7 +2020,7 @@ Item {
                 width: 1; height: parent.height
                 visible: r.caliente >= 0 && x > -r.f && x < parent.width + r.f
                 z: 40
-                Rectangle { x: -width / 2; width: Math.max(3, r.f * 0.15); height: parent.height; color: r.cRojo }
+                Rectangle { x: -width / 2; width: Math.max(3, r.f * 0.15) * (r.objetivo === "caliente" ? 2 : 1); height: parent.height; color: r.cRojo }
                 Rectangle {
                     x: -width / 2; y: -height / 2
                     width: r.f * 0.9; height: width; rotation: 45
@@ -1995,7 +2032,7 @@ Item {
             // Marcador de posición
             Rectangle {
                 x: (r.pos - r.desde) * r.pxMs - width / 2
-                width: Math.max(3, r.f * 0.15)
+                width: Math.max(3, r.f * 0.15) * (r.objetivo === "cabezal" ? 2 : 1)     // más ancho: las flechas lo mueven a él
                 height: parent.height
                 color: r.grabando ? r.cRojo : r.cAmarillo
                 visible: r.motor !== null && x > -width && x < parent.width
