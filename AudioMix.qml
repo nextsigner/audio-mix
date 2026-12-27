@@ -1118,7 +1118,7 @@ Item {
     // Ctrl + ↑ ↓: otra canción para la pista, de las de audio-mix/pistas de wsrun
     Shortcut { sequence: "Ctrl+Up"; enabled: r.flechas; onActivated: r.pasarPista(-1); onActivatedAmbiguously: r.pasarPista(-1) }
     Shortcut { sequence: "Ctrl+Down"; enabled: r.flechas; onActivated: r.pasarPista(1); onActivatedAmbiguously: r.pasarPista(1) }
-    // A los costados: el audio elegido se corre 100 ms, 500 con Ctrl o 20 con Shift. Con Ctrl+Shift se mueve
+    // A los costados: el audio elegido se corre 500 ms, 100 con Shift o 20 con Ctrl. Con Ctrl+Shift se mueve
     // el marcador, y con Ctrl+Tab se borra lo que hay de un lado del marcador.
     // Ctrl+C: captura de toda la GUI y opción de compartirla con otras aplicaciones
     Shortcut { sequence: "Ctrl+C"; onActivated: r.capturar(); onActivatedAmbiguously: r.capturar() }
@@ -1174,12 +1174,12 @@ Item {
     Tecla { sequence: "Ctrl+D"; autoRepeat: false; enabled: r.flechas && !r.escribiendo; onApretada: r.duplicar(r.indiceElegida) }
     Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacer() }
     Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerCambio() }
-    Tecla { sequence: "Left"; onApretada: r.costado(-100) }
-    Tecla { sequence: "Right"; onApretada: r.costado(100) }
-    Tecla { sequence: "Shift+Left"; enabled: r.flechas && !r.escribiendo; onApretada: r.costado(-20) }
-    Tecla { sequence: "Shift+Right"; enabled: r.flechas && !r.escribiendo; onApretada: r.costado(20) }
-    Tecla { sequence: "Ctrl+Left"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, -1); else r.costado(-500) }
-    Tecla { sequence: "Ctrl+Right"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, 1); else r.costado(500) }
+    Tecla { sequence: "Left"; onApretada: r.costado(-500) }
+    Tecla { sequence: "Right"; onApretada: r.costado(500) }
+    Tecla { sequence: "Shift+Left"; enabled: r.flechas && !r.escribiendo; onApretada: r.costado(-100) }
+    Tecla { sequence: "Shift+Right"; enabled: r.flechas && !r.escribiendo; onApretada: r.costado(100) }
+    Tecla { sequence: "Ctrl+Left"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, -1); else r.costado(-20) }
+    Tecla { sequence: "Ctrl+Right"; onApretada: if (r.tabApretada) r.pedirCortar(r.indiceElegida, 1); else r.costado(20) }
     Tecla { sequence: "Ctrl+Shift+Left"; onApretada: r.moverMarcador(-500) }
     Tecla { sequence: "Ctrl+Shift+Right"; onApretada: r.moverMarcador(500) }
     // Ctrl+S: la salida de audio siguiente (auriculares, parlante, Bluetooth…)
