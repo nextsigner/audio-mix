@@ -59,6 +59,7 @@ Item {
     property bool exportando: false
 
     ListModel { id: pistas }            // pid, esPista, titulo, archivo, inicio, duracion, volumen, callada, leida, sinGrafica,
+                                        // bloqueada (candado cerrado: no se puede correr en el tiempo),
                                         // tinte (color sin gráfica), origen (nombre del audio), nombreFijo (puesto a mano),
                                         // corte (ms borrados al comienzo), largo (ms que suenan, 0 = hasta el final), total,
                                         // y los de "efectos" (ruido, puerta, eq, eco…), de 0 a 5, y "lugar" (el del efecto ambiente)
@@ -192,7 +193,7 @@ Item {
             pistas.append(Object.assign(r.efectosDe({}), { pid: id, esPista: false, titulo: titulo, archivo: nombre, inicio: inicio,
                             tinte: r.tinteLibre(), origen: titulo + ".wav", nombreFijo: false,
                             corte: 0, largo: 0, total: duracion,
-                            duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false }))
+                            duracion: duracion, volumen: 1, callada: false, leida: true, sinGrafica: false, bloqueada: false }))
             r.elegir(id)
             r.cambio()
             lista.positionViewAtEnd()
@@ -290,7 +291,7 @@ Item {
                   origen: String(p.origen || titulo + ext), nombreFijo: p.nombreFijo === true,
                   corte: corte, largo: largo, total: 0,
                   inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false,
-                  sinGrafica: p.sinGrafica === true }
+                  sinGrafica: p.sinGrafica === true, bloqueada: p.bloqueada === true }
         Object.assign(o, efectosDe(p))
         if (efectos.some(k => o[k] > 0) && hayEfectos()) mandarEfectos(id, o)
         if (o.esPista) pistas.insert(0, o); else pistas.append(o)
@@ -320,11 +321,30 @@ Item {
     function moverA(i, inicio) {
         if (i < 0 || i >= pistas.count) return
         let p = pistas.get(i)
+        if (p.bloqueada) return
         inicio = Math.round(Math.max(inicio, 100 - Math.max(100, p.duracion)))
         if (inicio === p.inicio) return
         pistas.setProperty(i, "inicio", inicio)
         motor.mover(p.pid, inicio - p.corte)
         cambio()
+    }
+    // ---------- Candado ----------
+    // Cerrado, el audio no se corre ni arrastrándolo ni con las flechas. Se cambia tocándolo o con Ctrl+B.
+    function alternarBloqueo(i) {
+        if (grabando) return
+        if (i < 0 || i >= pistas.count) { decir("No hay ningún audio elegido"); return }
+        let si = !pistas.get(i).bloqueada
+        pistas.setProperty(i, "bloqueada", si)
+        cambio()
+        let p = pistas.get(i)
+        decir(p.esPista ? (si ? "Pista bloqueada" : "Pista desbloqueada") : p.titulo + (si ? ", bloqueado" : ", desbloqueado"))
+    }
+    property real dichoBloqueo: 0       // para no repetirlo con la flecha apretada
+    function avisarBloqueo(i) {
+        if (Date.now() - dichoBloqueo < 2000) return
+        dichoBloqueo = Date.now()
+        let p = pistas.get(i)
+        decir((p.esPista ? "La pista está bloqueada" : p.titulo + " está bloqueado") + ". Control B para desbloquear")
     }
     // Después de mover un audio suena todo desde un poco antes de donde empieza (cfg.retroceso).
     // Espera un momento, por si se lo mueve varias veces seguidas.
@@ -536,7 +556,7 @@ Item {
         if (!ok || j < 0) { avisar("No se pudieron unir los clips", true); return }
         let q = pistas.get(j)
         // El nuevo ocupa el lugar del otro clip, con su nombre y su color. Volumen y efectos ya van adentro
-        let nuevo = { esPista: false, titulo: q.titulo, nombreFijo: q.nombreFijo, tinte: q.tinte, sinGrafica: q.sinGrafica,
+        let nuevo = { esPista: false, titulo: q.titulo, nombreFijo: q.nombreFijo, tinte: q.tinte, sinGrafica: q.sinGrafica, bloqueada: q.bloqueada,
                       archivo: u2.archivo, origen: u2.archivo, inicio: inicio, volumen: 1 }
         motor.quitar(q.pid)
         pistas.remove(j)
@@ -590,7 +610,7 @@ Item {
         let base = d.titulo.replace(/ copia( \d+)?$/, "") + " copia", titulo = base
         let usado = (t) => { for (let k = 0; k < pistas.count; k++) if (pistas.get(k).titulo === t) return true; return false }
         for (let n = 2; usado(titulo); n++) titulo = base + " " + n
-        let id = ponerPista(Object.assign(d, { esPista: false, titulo: titulo, tinte: tinteLibre() }))
+        let id = ponerPista(Object.assign(d, { esPista: false, titulo: titulo, tinte: tinteLibre(), bloqueada: false }))
         pistas.move(pistas.count - 1, i + 1, 1)
         elegir(id)
         lista.positionViewAtIndex(i + 1, ListView.Contain)
@@ -712,6 +732,7 @@ Item {
     // ---------- Proyecto en el celular ----------
     function datosDe(p) {
         let d = { archivo: p.archivo, titulo: p.titulo, inicio: p.inicio, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
+                  bloqueada: p.bloqueada,
                   tinte: p.tinte, origen: p.origen, nombreFijo: p.nombreFijo, corte: p.corte, largo: p.largo,
                   eqEscala: 2 }
         for (let k of clavesEfectos) d[k] = p[k]
@@ -806,7 +827,7 @@ Item {
             }
             let p = pistas.get(i)
             usados[p.pid] = true; orden.push(p.pid)
-            for (let k of ["titulo", "nombreFijo", "tinte", "sinGrafica", "origen"])
+            for (let k of ["titulo", "nombreFijo", "tinte", "sinGrafica", "bloqueada", "origen"])
                 if (d[k] !== undefined && p[k] !== d[k]) pistas.setProperty(i, k, d[k])
             let corteAntes = p.corte
             let corte = Math.round(Number(d.corte) || 0), largo = Math.round(Number(d.largo) || 0), inicio = Math.round(Number(d.inicio) || 0)
@@ -1172,6 +1193,8 @@ Item {
                 r.pedirBorrar(i)
             } }
     Tecla { sequence: "Ctrl+D"; autoRepeat: false; enabled: r.flechas && !r.escribiendo; onApretada: r.duplicar(r.indiceElegida) }
+    // Ctrl+B: cierra o abre el candado del audio elegido
+    Tecla { sequence: "Ctrl+B"; autoRepeat: false; enabled: r.flechas && !r.escribiendo; onApretada: r.alternarBloqueo(r.indiceElegida) }
     Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacer() }
     Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerCambio() }
     Tecla { sequence: "Left"; onApretada: r.costado(-500) }
@@ -1307,7 +1330,9 @@ Item {
         else if (e.key === Qt.Key_Control) { r.tabApretada = false; r.ctrlApretado = false }
     }
     function costado(ms) {
-        if (indiceElegida >= 0 && indiceElegida < pistas.count) moverYEscuchar(indiceElegida, pistas.get(indiceElegida).inicio + ms)
+        if (indiceElegida < 0 || indiceElegida >= pistas.count) return
+        if (pistas.get(indiceElegida).bloqueada) { avisarBloqueo(indiceElegida); return }
+        moverYEscuchar(indiceElegida, pistas.get(indiceElegida).inicio + ms)
     }
     // ↑ ↓: eligen de a un audio por vez (la pista está arriba de todo)
     function flecha(d) {
@@ -1379,7 +1404,7 @@ Item {
         if (hayPista) {
             let p = pistas.get(0)
             vieja = { pid: p.pid, titulo: p.titulo, archivo: p.archivo, volumen: p.volumen, callada: p.callada, sinGrafica: p.sinGrafica,
-                      origen: p.origen, nombreFijo: p.nombreFijo }
+                      bloqueada: p.bloqueada, origen: p.origen, nombreFijo: p.nombreFijo }
             if (claveDe(vieja.origen, vieja.origen) === claveDe(nombre, nombre)) return       // se volvió a la que ya estaba
         }
         // La copia del proyecto se aprovecha si ya es la misma
@@ -1842,7 +1867,7 @@ Item {
                                 }
                                 if (soloSonar) return
                                 let xa = (inicio - r.desde) * r.pxMs
-                                mueve = fila.esElegida && !esPista && !r.grabando && e.x >= xa - r.f && e.x <= xa + duracion * r.pxMs + r.f
+                                mueve = fila.esElegida && !esPista && !bloqueada && !r.grabando && e.x >= xa - r.f && e.x <= xa + duracion * r.pxMs + r.f
                                 valor0 = mueve ? inicio : r.desde
                             }
                             onPositionChanged: (e) => {
@@ -1873,6 +1898,46 @@ Item {
                                 r.irA(ms)
                             }
                             onCanceled: { preventStealing = false; panea = false }
+                        }
+                        // Candado, arriba a la derecha del audio (o de lo que se ve de él). Si el audio
+                        // es muy corto va al lado, para no taparlo. Abierto: se puede correr. Cerrado: no
+                        Item {
+                            id: candado
+                            readonly property real xa: (inicio - r.desde) * r.pxMs
+                            readonly property real xb: xa + Math.max(4, duracion * r.pxMs)
+                            readonly property real lado: Math.min(r.f * 1.2, carril.height)
+                            visible: leida && xb > 0 && xa < carril.width
+                            width: r.f * 1.8
+                            height: Math.min(r.f * 1.8, carril.height)
+                            x: Math.max(0, Math.min(carril.width - width, xb - xa < width * 2 ? xb : xb - width))
+                            Rectangle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.min(r.m * 0.4, parent.height - height)
+                                y: Math.min(r.m * 0.4, parent.height - height)
+                                width: candado.lado; height: candado.lado
+                                radius: width * 0.2
+                                color: "black"
+                                border.color: bloqueada ? r.cAmarillo : "white"; border.width: 1
+                                Rectangle {        // el arco: abierto, corrido hacia un costado
+                                    x: parent.width * (bloqueada ? 0.32 : 0.52)
+                                    y: parent.height * 0.14
+                                    width: parent.width * 0.36; height: parent.height * 0.55
+                                    radius: width / 2
+                                    color: "transparent"
+                                    border.color: bloqueada ? r.cAmarillo : "white"
+                                    border.width: Math.max(1, parent.width * 0.09)
+                                }
+                                Rectangle {        // el cuerpo
+                                    x: parent.width * 0.22; y: parent.height * 0.46
+                                    width: parent.width * 0.56; height: parent.height * 0.38
+                                    radius: parent.width * 0.06
+                                    color: bloqueada ? r.cAmarillo : "white"
+                                }
+                            }
+                            MouseArea { anchors.fill: parent; enabled: !r.grabando; onClicked: r.alternarBloqueo(index) }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Candado de " + titulo + (bloqueada ? ", cerrado. Tocar para desbloquear" : ", abierto. Tocar para bloquear")
+                            Accessible.onPressAction: r.alternarBloqueo(index)
                         }
                     }
                 }

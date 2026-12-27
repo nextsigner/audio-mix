@@ -50,6 +50,14 @@ de lugar (la pista queda siempre arriba), **cambiarle el nombre**, **mostrarlo s
 y angosto: rojo para la pista y de otro color para cada clip) y eliminarlo del proyecto. El nombre puesto a mano
 queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuelve el automático.
 
+### Candado
+
+Cada audio tiene un **candado** chico arriba a la derecha de su rectángulo. Abierto (blanco), el audio se puede
+correr. Cerrado (amarillo), no se corre ni arrastrándolo ni con las flechas. Se cambia tocándolo, o con **Ctrl + B**
+para el audio elegido, y la app dice en voz alta cómo quedó. Se guarda en el proyecto y **Ctrl + Z** también lo
+deshace. Bloqueado, todo lo demás sigue funcionando: volumen, efectos, cortes, unir, eliminar. Un clip duplicado
+empieza desbloqueado. Arrastrar sobre un clip bloqueado desplaza toda la canción.
+
 ### Unir clips
 
 En las opciones de un clip (☰), **⤒ Unir arriba** y **⤓ Unir abajo** lo juntan con el clip de arriba o el de
@@ -100,6 +108,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **←** **→** | Corren 500 ms el audio elegido, sea la pista o un clip |
 | **Shift + ←** **→** | Lo corren 100 ms |
 | **Ctrl + ←** **→** | Ajuste fino: lo corren 20 ms |
+| **Ctrl + B** | Bloquea o desbloquea el audio elegido, sea la pista o un clip, y lo dice. Bloqueado no se puede correr |
 | **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
 | **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
 | **Ctrl + S** | Pasa a la salida de audio siguiente (auriculares, parlante del celular, Bluetooth…) y la dice. Queda guardada. Mientras graba, vale para después. Hace falta el plugin de audio **1.3.0** |
