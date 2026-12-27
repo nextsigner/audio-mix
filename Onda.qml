@@ -12,6 +12,7 @@ Canvas {
     property real pxMs: 0.05
     property color color: "white"
     property real volumen: 1
+    property int revision: 0        // cambia cuando cambia el sonido
 
     onInicioChanged: requestPaint()
     onDuracionChanged: requestPaint()
@@ -21,6 +22,7 @@ Canvas {
     onColorChanged: requestPaint()
     onVolumenChanged: requestPaint()
     onPidChanged: requestPaint()
+    onRevisionChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 

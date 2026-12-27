@@ -170,12 +170,16 @@ Item {
             if (i < 0) return
             pistas.setProperty(i, "total", duracion)
             r.medir(i)
+            r.ondas++
             if (r.oirEfecto === id) { r.oirEfecto = 0; r.escuchar(id) }
         }
         function onCargada(id, duracion) {
             let i = r.indice(id)
             if (i < 0) return
-            pistas.setProperty(i, "total", duracion)
+            let ritmo = pistas.get(i).ritmo
+            // Con otro ritmo, la duración nueva se confirma al terminar de prepararlo (onProcesada)
+            pistas.setProperty(i, "total", r.hayRitmo() ? Math.round(duracion / r.factorRitmo(ritmo)) : duracion)
+            if (ritmo !== 0 && !r.hayRitmo()) r.actualizarPlugin("1.14.0", "cambiar el ritmo")
             r.medir(i)
             pistas.setProperty(i, "leida", true)
             if (id === r.sonarAlCargar) Qt.callLater(r.seguirSonando)
@@ -297,7 +301,7 @@ Item {
                   inicio: inicio, duracion: 0, volumen: vol, callada: p.callada === true, leida: false,
                   sinGrafica: p.sinGrafica === true, bloqueada: p.bloqueada === true }
         Object.assign(o, efectosDe(p))
-        if (efectos.some(k => o[k] > 0) && hayEfectos()) mandarEfectos(id, o)
+        if ((o.ritmo !== 0 || efectos.some(k => o[k] > 0)) && hayEfectos()) mandarEfectos(id, o)
         if (o.esPista) pistas.insert(0, o); else pistas.append(o)
         return id
     }
@@ -392,8 +396,11 @@ Item {
     readonly property var lugares: ["bano", "catedral", "estadio", "tunel", "telefono", "radio", "agua", "pared"]
     readonly property var nombresLugar: ({ bano: "Baño", catedral: "Catedral", estadio: "Estadio", tunel: "Túnel", telefono: "Teléfono",
                                            radio: "Radio vieja", agua: "Bajo el agua", pared: "Otra habitación" })
-    readonly property var clavesEfectos: efectos.concat(["lugar"])
-    function valorEfecto(k, v) { return k === "lugar" ? (lugares.indexOf(v) >= 0 ? v : "catedral") : nivelDe(v) }
+    readonly property var clavesEfectos: efectos.concat(["lugar", "ritmo"])
+    function valorEfecto(k, v) {
+        if (k === "ritmo") return Math.max(-50, Math.min(50, Math.round(Number(v) || 0)))
+        return k === "lugar" ? (lugares.indexOf(v) >= 0 ? v : "catedral") : nivelDe(v)
+    }
     readonly property var nuevos: ["afinacion", "eses", "puerta", "doble"]                                  // desde el plugin 1.6.0
     readonly property var nuevos111: ["ruido", "graves", "medios", "agudos", "coros", "flanger", "eco"]     // desde el 1.11.0
     function hay111() { return motor !== null && typeof motor.listaEfectos === "function" }
@@ -431,6 +438,62 @@ Item {
         oirEfecto = p.pid
         cambio()
         decir(nombresEfecto[cual] + (nivel === 0 ? ": no" : " " + nivel))
+    }
+    // ---------- Ritmo ----------
+    // Velocidad de la pista o del clip, de -50 (la mitad) a 50 (una vez y media), sin cambiar el tono.
+    // El audio sigue empezando en el mismo momento. Los cortes se guardan en ms del audio ya cambiado:
+    // al cambiar el ritmo se ajustan, para que siga sonando la misma parte.
+    property int ondas: 0               // sube cuando cambia el sonido de algún audio: se vuelve a dibujar
+    property int ritmoPid: 0            // el que falta mandar al mezclador
+    property var baseRitmo: null        // de dónde se partió, para no sumar redondeos con muchos toques
+    Timer { id: tRitmo; interval: 600; onTriggered: r.mandarRitmo() }       // espera, por si se toca varias veces
+    function hayRitmo() { return hay111() && motor.listaEfectos().indexOf("ritmo") >= 0 }
+    function factorRitmo(v) { return (100 + v) / 100 }
+    function textoRitmo(v) { return v === 0 ? "normal" : (v > 0 ? "más " : "menos ") + Math.abs(v) }
+    function ponerRitmo(i, valor) {
+        if (i < 0 || i >= pistas.count || grabando) return
+        let p = pistas.get(i)
+        if (!p.leida) return
+        if (!hayRitmo()) { actualizarPlugin("1.14.0", "cambiar el ritmo"); return }
+        valor = valorEfecto("ritmo", valor)
+        if (valor === p.ritmo) { decir("Ritmo " + textoRitmo(valor)); return }
+        if (ritmoPid !== 0 && ritmoPid !== p.pid) mandarRitmo()
+        if (sonando) motor.pausar()
+        escucharPronto.stop()
+        let b = baseRitmo
+        if (!b || b.pid !== p.pid || b.ritmoFin !== p.ritmo || b.corteFin !== p.corte || b.largoFin !== p.largo)
+            b = { pid: p.pid, ritmo: p.ritmo, corte: p.corte, largo: p.largo }
+        let k = factorRitmo(b.ritmo) / factorRitmo(valor)
+        let corte = Math.round(b.corte * k), largo = b.largo > 0 ? Math.max(1, Math.round(b.largo * k)) : 0
+        let total = Math.round(p.total * factorRitmo(p.ritmo) / factorRitmo(valor))
+        pistas.setProperty(i, "ritmo", valor)
+        pistas.setProperty(i, "corte", corte)
+        pistas.setProperty(i, "largo", largo)
+        pistas.setProperty(i, "total", total)
+        medir(i)
+        baseRitmo = Object.assign({}, b, { ritmoFin: valor, corteFin: corte, largoFin: largo })
+        ritmoPid = p.pid
+        tRitmo.restart()
+        cambio()
+    }
+    function mandarRitmo() {
+        tRitmo.stop()
+        let i = indice(ritmoPid)
+        ritmoPid = 0
+        if (i < 0 || !motor) return
+        let p = pistas.get(i)
+        motor.recortar(p.pid, p.corte, p.largo > 0 ? p.corte + p.largo : -1)
+        motor.mover(p.pid, p.inicio - p.corte)
+        oirEfecto = p.pid
+        mandarEfectos(p.pid, p)
+        if (oirEfecto === p.pid && !(motor.procesando > 0)) { oirEfecto = 0; escuchar(p.pid) }     // volvió al que ya tenía
+        decir("Ritmo " + textoRitmo(p.ritmo))
+    }
+    // Mientras se preparan los efectos, la mezcla todavía no es la que tiene que ser
+    function preparando() {
+        if (!motor || (ritmoPid === 0 && !(motor.procesando > 0))) return false
+        avisar("Esperá a que terminen de aplicarse los efectos", true)
+        return true
     }
     // Elegir un lugar con el ambiente apagado lo prende en 3
     function ponerLugar(i, lugar) {
@@ -535,7 +598,7 @@ Item {
     }
     property var uniendo: null          // {pid, otro, borrar, archivo}
     function pedirUnir(i, lado) {
-        if (!puedeUnir(i, lado) || grabando || uniendo) return
+        if (!puedeUnir(i, lado) || grabando || uniendo || preparando()) return
         if (typeof motor.unir !== "function") { actualizarPlugin("1.9.0", "unir clips"); return }
         let p = pistas.get(i), q = pistas.get(i + lado)
         let pid = p.pid, otro = q.pid
@@ -1569,7 +1632,7 @@ Item {
 
     function exportar(mp3) {
         panel = ""
-        if (!motor || exportando) return
+        if (!motor || exportando || preparando()) return
         if (motor.duracion <= 0) { avisar("Todavía no hay nada para exportar", true); return }
         if (mp3 && !pluginAlMenos("1.4.0")) { actualizarPlugin("1.4.0", "crear el track en mp3"); return }
         if (sonando) motor.pausar()
@@ -1589,6 +1652,7 @@ Item {
         panel = "track"
     }
     function crearTrack() {
+        if (preparando()) return
         let archivo = limpiarNombre(String(tArchivo.text).trim().replace(/\.mp3$/i, ""))
         if (archivo === "") { avisar("Falta el nombre del archivo", true); return }
         track = { archivo: archivo, titulo: tTitulo.text.trim(), numero: tNumero.text.trim(), comentario: tComentario.text.trim() }
@@ -1876,6 +1940,7 @@ Item {
                             volumen: model.volumen
                             desde: r.desde
                             pxMs: r.pxMs
+                            revision: r.ondas
                             color: callada ? "#808080" : fila.esElegida ? r.cAmarillo : esPista ? "white" : r.cVerde
                         }
                         Text {
@@ -2302,6 +2367,28 @@ Item {
             }
             Boton { visible: pOpciones.p !== null && !pOpciones.p.esPista; width: parent.width; texto: "Duplicar abajo"; descripcion: "Copia el clip debajo, con sus efectos"; onClick: { let i = pOpciones.i; r.opciones = 0; r.duplicar(i) } }
             Boton { width: parent.width; texto: "Cambiar nombre"; onClick: { r.opciones = 0; r.panel = "nombre" } }
+            // Ritmo (pista y clips): de -50 a 50
+            Etiqueta {
+                readonly property int v: pOpciones.p ? pOpciones.p.ritmo : 0
+                text: "Ritmo (velocidad): " + (v === 0 ? "0, normal" : (v > 0 ? "+" : "−") + Math.abs(v))
+            }
+            Row {
+                width: parent.width
+                spacing: r.m * 0.5
+                Repeater {
+                    model: [-10, -1, 0, 1, 10]
+                    Boton {
+                        required property int modelData
+                        readonly property int v: pOpciones.p ? pOpciones.p.ritmo : 0
+                        width: (parent.width - r.m * 2) / 5
+                        texto: modelData === 0 ? "0" : (modelData > 0 ? "+" : "−") + Math.abs(modelData)
+                        propio: modelData === 0 && v === 0
+                        enabled: modelData === 0 || (modelData < 0 ? v > -50 : v < 50)
+                        descripcion: modelData === 0 ? "Ritmo normal" : (modelData > 0 ? "Más rápido, " : "Más lento, ") + Math.abs(modelData) + ". Está en " + r.textoRitmo(v)
+                        onClick: r.ponerRitmo(pOpciones.i, modelData === 0 ? 0 : v + modelData)
+                    }
+                }
+            }
             // Efectos (solo voces): 0 apagado, 1 suave … 5 fuerte
             Repeater {
                 model: pOpciones.p !== null && !pOpciones.p.esPista ? r.efectos : []

@@ -65,6 +65,15 @@ abajo en un solo audio, cada parte en su lugar y con su volumen, sus efectos y s
 reemplaza al otro clip (con su nombre y su color). Antes pregunta qué hacer con el clip que se movió:
 **Unir y borrar** o **Unir y conservar**. Hace falta el plugin de audio **1.9.0**.
 
+### Ritmo
+
+En las opciones (⚙) de la **pista** y de cada **clip**, **Ritmo** cambia la velocidad de **−50** a **50**, sin cambiar
+el tono: **0** es la normal, 50 una vez y media (dura 2/3) y −50 la mitad (dura el doble). Los botones **−10**, **−1**,
+**+1** y **+10** la cambian y **0** vuelve a la normal. Al dejar de tocar, la app dice el valor, prepara el audio
+(arriba dice *Aplicando efectos…*; una canción entera puede tardar) y lo hace sonar. El audio sigue empezando en el
+mismo momento, y los demás no cambian: si se cambia la pista, hay que ajustar también los clips ya grabados. No cambia
+el archivo, y **Ctrl + Z** lo deshace. Hace falta el plugin de audio **1.14.0**.
+
 ### Efectos de los clips
 
 En las opciones de un clip (⚙) hay efectos pensados para canciones, cada uno con **No** y niveles del
