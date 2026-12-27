@@ -33,7 +33,7 @@ actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
 4. **Grabar** (el círculo rojo, o **Ctrl + G**): suena la pista desde el marcador y se graba un clip. Con el cuadrado rojo (o **Ctrl + G** otra vez), el clip aparece
    abajo, en esa misma posición, y el marcador vuelve ahí para escucharla.
 5. Tocar un audio lo **elige**, y la app dice su nombre. Para **sincronizar** un clip elegido se la arrastra con
-   el dedo o se la corre con las flechas del teclado. Después de moverla, el marcador se pone un poco antes de
+   el dedo o se la corre con las flechas del teclado (con **Shift**, de a 20 ms). Después de moverla, el marcador se pone un poco antes de
    donde empieza y suena todo: el cuadro de **ms** de abajo (Escuchar desde antes) dice cuánto antes (de 50 a 1000 ms; al
    principio 500). Queda guardado para todos los proyectos. Abajo está también el **volumen** del elegido.
 6. **Guardar** manda el proyecto a la PC: la pista, los clips y la posición de cada una. Queda en
@@ -98,6 +98,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 |---|---|
 | **Espacio** | Reproducir y pausar, en cualquier pantalla (salvo al escribir en un campo) |
 | **←** **→** | Corren 100 ms el audio elegido, sea la pista o un clip |
+| **Shift + ←** **→** | Ajuste fino: lo corren 20 ms (la quinta parte de lo normal) |
 | **Ctrl + ←** **→** | Lo corren 500 ms |
 | **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
 | **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
