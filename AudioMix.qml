@@ -1827,14 +1827,20 @@ Item {
                             Accessible.name: text + (callada ? ", callada" : "") + ". Tocar para ajustarla"
                             Accessible.onPressAction: if (!r.grabando) r.seleccionar(fila.esElegida ? 0 : pid)
                         }
-                        Boton {
+                        // Opciones: engranaje del tamaño del candado. A media opacidad, el audio está callado
+                        Item {
                             id: bCallar
+                            width: r.f * 1.8
                             height: parent.height
-                            texto: (callada ? "Callada" : "Suena") + " ☰"
-                            rojo: callada
-                            enabled: !r.grabando
-                            descripcion: "Opciones de " + titulo
-                            onClick: r.abrirOpciones(index)
+                            Engranaje {
+                                anchors.centerIn: parent
+                                width: candado.lado; height: candado.lado
+                                opacity: callada ? 0.5 : 1.0
+                            }
+                            MouseArea { anchors.fill: parent; enabled: !r.grabando; onClicked: r.abrirOpciones(index) }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Opciones de " + titulo + (callada ? ", callada" : ", suena")
+                            Accessible.onPressAction: if (!r.grabando) r.abrirOpciones(index)
                         }
                     }
                     Rectangle {
@@ -1976,6 +1982,31 @@ Item {
                             Accessible.name: "Candado de " + titulo + (bloqueada ? ", cerrado. Tocar para desbloquear" : ", abierto. Tocar para bloquear")
                             Accessible.onPressAction: r.alternarBloqueo(index)
                         }
+                        // Flechas a los dos costados: las del teclado desplazan este audio. Bloqueado no se ven
+                        Item {
+                            id: puntas
+                            anchors.fill: parent
+                            visible: fila.esElegida && r.objetivo === "audio" && !bloqueada && !r.grabando && candado.visible
+                            readonly property real tam: Math.min(r.f * 1.2, height)
+                            readonly property real alto: Math.max(0, Math.min(height - tam, (height - tam) / 2 + r.f * 0.35))
+                            Flecha {
+                                width: puntas.tam; height: puntas.tam; y: puntas.alto
+                                tono: r.cAmarillo
+                                x: Math.max(0, candado.xa - width)
+                            }
+                            Flecha {
+                                derecha: true
+                                width: puntas.tam; height: puntas.tam; y: puntas.alto
+                                tono: r.cAmarillo
+                                x: {
+                                    let t = Math.min(puntas.width - width, candado.xb)
+                                    // Sin gráfica el carril es angosto: que no tape el candado
+                                    if (!sinGrafica || t >= candado.x + candado.width || t + width <= candado.x) return t
+                                    let d = candado.x + candado.width
+                                    return d + width <= puntas.width ? d : candado.x - width
+                                }
+                            }
+                        }
                     }
                 }
                 footer: Item {           // lo que se está grabando
@@ -2026,6 +2057,8 @@ Item {
                     width: r.f * 0.9; height: width; rotation: 45
                     color: r.cRojo
                 }
+                Flecha { visible: r.objetivo === "caliente" && !r.grabando; tono: r.cRojo; width: r.f * 1.2; height: width; x: -width - r.m * 0.6; y: (parent.height - height) / 2 }
+                Flecha { visible: r.objetivo === "caliente" && !r.grabando; tono: r.cRojo; derecha: true; width: r.f * 1.2; height: width; x: r.m * 0.6; y: (parent.height - height) / 2 }
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Cabezal caliente en " + r.mmss(Math.max(0, r.caliente))
             }
@@ -2036,6 +2069,8 @@ Item {
                 height: parent.height
                 color: r.grabando ? r.cRojo : r.cAmarillo
                 visible: r.motor !== null && x > -width && x < parent.width
+                Flecha { visible: r.objetivo === "cabezal" && !r.grabando; tono: r.cAmarillo; width: r.f * 1.2; height: width; x: -width - r.m * 0.4; y: (parent.height - height) / 2 }
+                Flecha { visible: r.objetivo === "cabezal" && !r.grabando; tono: r.cAmarillo; derecha: true; width: r.f * 1.2; height: width; x: parent.width + r.m * 0.4; y: (parent.height - height) / 2 }
             }
 
             // Encima de todo el escenario (también donde no hay audios): Ctrl+rueda hace zoom y

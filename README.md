@@ -45,7 +45,7 @@ actualizando audio-mix desde GitHub. Probá Runik bajando el APK de
    **Compartir**. Hace falta el plugin de audio **1.7.0**.
    **☰ → Exportar la demo** hace lo mismo en WAV.
 
-El botón **Suena ☰** (o **Callada ☰**) de cada audio abre sus opciones: callarlo, volumen, subirlo o bajarlo
+El **engranaje ⚙** de cada audio, arriba a la derecha, abre sus opciones (a media opacidad, el audio está callado): callarlo, volumen, subirlo o bajarlo
 de lugar (la pista queda siempre arriba), **cambiarle el nombre**, **mostrarlo sin gráfica** (un rectángulo liso
 y angosto: rojo para la pista y de otro color para cada clip) y eliminarlo del proyecto. El nombre puesto a mano
 queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuelve el automático.
@@ -60,14 +60,14 @@ empieza desbloqueado. Arrastrar sobre un clip bloqueado desplaza toda la canció
 
 ### Unir clips
 
-En las opciones de un clip (☰), **⤒ Unir arriba** y **⤓ Unir abajo** lo juntan con el clip de arriba o el de
+En las opciones de un clip (⚙), **⤒ Unir arriba** y **⤓ Unir abajo** lo juntan con el clip de arriba o el de
 abajo en un solo audio, cada parte en su lugar y con su volumen, sus efectos y sus cortes. El audio unido
 reemplaza al otro clip (con su nombre y su color). Antes pregunta qué hacer con el clip que se movió:
 **Unir y borrar** o **Unir y conservar**. Hace falta el plugin de audio **1.9.0**.
 
 ### Efectos de los clips
 
-En las opciones de un clip (☰) hay efectos pensados para canciones, cada uno con **No** y niveles del
+En las opciones de un clip (⚙) hay efectos pensados para canciones, cada uno con **No** y niveles del
 **1** (suave) al **5** (fuerte). Al cambiar uno, suena el clip para escuchar cómo quedó. Se aplican en este orden:
 
 - **Cancelación de ruido**: reconoce el ruido parejo (ventilador, soplido, zumbido) y lo baja también mientras
@@ -131,7 +131,7 @@ escenario hacia los costados.
 
 Después de correr un audio suena todo desde un poco antes de donde empieza, según el cuadro de **ms** de abajo.
 
-Borrar una parte no cambia el archivo: en las opciones del audio (☰) está **Recuperar lo borrado**, y también
+Borrar una parte no cambia el archivo: en las opciones del audio (⚙) está **Recuperar lo borrado**, y también
 **✂ Izquierda** y **✂ Derecha** para cortar sin teclado. Hace falta el plugin de audio **1.2.0**.
 
 **↑** y **↓** eligen de a un audio por vez, la pista arriba de todo y los clips debajo, y dicen su nombre. Sin
@@ -153,7 +153,8 @@ toque de **Tab** pasa al siguiente y lo dice en voz alta:
 2. **Desplazar cabezal caliente**: la línea roja, solo si está puesta. Si no, se saltea.
 3. **Desplazar clip** o **Desplazar pista**: el último audio elegido.
 
-El cabezal que se está desplazando se ve el doble de ancho. Al elegir otro audio, o al grabar o duplicar un clip,
+Lo que se va a desplazar muestra una flecha a cada costado, y el cabezal, además, se ve el doble de ancho. Un audio
+bloqueado no muestra las flechas. Al elegir otro audio, o al grabar o duplicar un clip,
 las flechas vuelven a mover el audio. Si se saca el cabezal caliente mientras se lo desplaza, pasan al cabezal común.
 
 ## Cabezal caliente
