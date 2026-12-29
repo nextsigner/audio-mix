@@ -117,6 +117,8 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 | **←** **→** | Corren 500 ms el audio elegido, sea la pista o un clip |
 | **Shift + ←** **→** | Lo corren 100 ms |
 | **Ctrl + ←** **→** | Ajuste fino: lo corren 20 ms |
+| **Ctrl + 0** | Lleva el audio elegido, sea la pista o un clip, al comienzo (0 ms) |
+| **Ctrl + 1** | Lo lleva a donde está el cabezal caliente o, si no está puesto, al marcador |
 | **Ctrl + B** | Bloquea o desbloquea el audio elegido, sea la pista o un clip, y lo dice. Bloqueado no se puede correr |
 | **Ctrl + Shift + ←** **→** | Mueven el marcador medio segundo |
 | **Ctrl + Tab + ←** **→** | Borran el audio elegido desde el marcador hacia ese lado. Antes pregunta: **Enter** sí, **Escape** no |
@@ -139,6 +141,7 @@ que está bajo el mouse queda en su lugar), y **Ctrl + botón derecho** apretado
 escenario hacia los costados.
 
 Después de correr un audio suena todo desde un poco antes de donde empieza, según el cuadro de **ms** de abajo.
+Con **Ctrl + 0** y **Ctrl + 1** no: solo se ubica y el marcador queda donde estaba.
 
 Borrar una parte no cambia el archivo: en las opciones del audio (⚙) está **Recuperar lo borrado**, y también
 **✂ Izquierda** y **✂ Derecha** para cortar sin teclado. Hace falta el plugin de audio **1.2.0**.

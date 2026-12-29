@@ -1266,6 +1266,10 @@ Item {
     Tecla { sequence: "Ctrl+B"; autoRepeat: false; enabled: r.flechas && !r.escribiendo; onApretada: r.alternarBloqueo(r.indiceElegida) }
     Tecla { sequence: "Ctrl+Z"; enabled: r.flechas && !r.escribiendo; onApretada: r.deshacer() }
     Tecla { sequence: "Ctrl+Y"; enabled: r.flechas && !r.escribiendo; onApretada: r.rehacerCambio() }
+    // Ctrl+0: el audio elegido, al comienzo. Ctrl+1: donde está el cabezal caliente o, si no está, el marcador
+    Tecla { sequences: ["Ctrl+0", "Ctrl+Num+0"]; autoRepeat: false; enabled: r.flechas && !r.escribiendo; onApretada: r.ubicar(0, "el comienzo") }
+    Tecla { sequences: ["Ctrl+1", "Ctrl+Num+1"]; autoRepeat: false; enabled: r.flechas && !r.escribiendo
+            onApretada: r.ubicar(r.inicioGrabar, r.caliente >= 0 ? "el cabezal caliente" : "el cabezal") }
     Tecla { sequence: "Left"; onApretada: r.costado(-500) }
     Tecla { sequence: "Right"; onApretada: r.costado(500) }
     Tecla { sequence: "Shift+Left"; enabled: r.flechas && !r.escribiendo; onApretada: r.costado(-100) }
@@ -1433,6 +1437,18 @@ Item {
         if (indiceElegida < 0 || indiceElegida >= pistas.count) return
         if (pistas.get(indiceElegida).bloqueada) { avisarBloqueo(indiceElegida); return }
         moverYEscuchar(indiceElegida, pistas.get(indiceElegida).inicio + ms)
+    }
+    // Lleva el audio elegido a un momento exacto. No reproduce ni mueve el marcador, para poder repetirlo con otro audio
+    function ubicar(ms, donde) {
+        let i = indiceElegida
+        if (i < 0 || i >= pistas.count) { decir("No hay ningún audio elegido"); return }
+        let p = pistas.get(i)
+        if (p.bloqueada) { avisarBloqueo(i); return }
+        if (movida === p.pid) { escucharPronto.stop(); movida = 0 }     // lo que iba a sonar por moverlo con las flechas
+        moverA(i, ms)
+        let x = (ms - desde) * pxMs
+        if (x < 0 || x > zonaPistas.width * 0.92) desplazar(ms - anchoMs * 0.1)
+        decir((p.esPista ? "Pista" : p.titulo) + " en " + donde + (ms > 0 ? ", " + mmss(ms, 2) : ""))
     }
     // ↑ ↓: eligen de a un audio por vez (la pista está arriba de todo)
     function flecha(d) {
