@@ -1391,11 +1391,17 @@ Item {
 
     // ---------- Monitor de la voz ----------
     readonly property bool monitoreando: motor !== null && motor.monitor === true
+    property bool pluginPedido: false       // una sola vez: el nuevo se usa recién al volver a abrir Runik
     function monitor() {
         if (!motor) return
         if (typeof motor.monitor === "undefined") { actualizarPlugin("1.8.0", "monitorear la voz"); return }
         motor.volumenMonitor = cfg.volMonitor
         motor.monitor = !motor.monitor
+        // Hasta la 1.15.0, en Runik Linux el micrófono de un celular por USB se oía entrecortado
+        if (motor.monitor && Qt.platform.os === "linux" && !pluginPedido && !pluginAlMenos("1.15.1")) {
+            pluginPedido = true
+            actualizarPlugin("1.15.1", "que el monitor no se oiga entrecortado")
+        }
         Qt.callLater(() => r.decir(r.monitoreando ? "Monitor prendido. Usá auriculares para que no acople" : "Monitor apagado"))
     }
     function volumenMonitor(d) {
