@@ -787,6 +787,8 @@ Item {
     }
     function grabarODetener() {
         if (grabando) { motor.detener(); return }
+        if (esperandoMicrofono) { motor.detener(); avisar("Grabación cancelada"); return }
+        if (faltaCelularUsb()) return
         if (proyecto === "") { panel = "nuevo"; return }
         elegir(0)
         escucharPronto.stop()
@@ -1310,7 +1312,30 @@ Item {
     }
     readonly property string textoMicrofono: {
         let o = microfonos.find(x => x.clave === claveMicrofono)
-        return o ? o.texto : "Celular"
+        return o ? o.texto : enLinux ? "el de la PC" : "Celular"
+    }
+    // En Runik Linux también sirve el micrófono de un celular enchufado por USB (scrcpy, desde el plugin 1.15.0)
+    readonly property bool enLinux: Qt.platform.os === "linux"
+    function hayCelularUsb() { return motor !== null && typeof motor.conectarMicrofono === "function" }
+    readonly property bool esperandoMicrofono: motor !== null && motor.esperandoMicrofono === true
+    property bool probandoMicrofono: false
+    onEsperandoMicrofonoChanged: if (esperandoMicrofono) avisar("Conectando el micrófono del celular. Si el celular pregunta, aceptá la depuración USB")
+    Connections {
+        target: r.hayCelularUsb() ? r.motor : null
+        function onMicrofonoListo(ok, error) {
+            if (!r.probandoMicrofono) return
+            r.probandoMicrofono = false
+            if (ok) r.decir("El micrófono del celular está listo")
+            else r.avisar("No se pudo usar el micrófono del celular: " + error, true)
+        }
+    }
+    // El elegido es un celular que no está enchufado: se grabaría en silencio con otro micrófono
+    function faltaCelularUsb() {
+        if (!enLinux || cfg.microfono.indexOf("celular:") !== 0) return false
+        leerMicrofonos()
+        if (microfonos.some(x => x.tipo === "celular")) return false
+        avisar("No encuentro el celular por USB. Enchufalo con la depuración USB activada, o elegí otro micrófono", true)
+        return true
     }
     function hayMicrofonos() { return motor !== null && typeof motor.microfonos === "function" }
     function leerMicrofonos() { if (hayMicrofonos()) microfonos = motor.microfonos() }
@@ -1323,19 +1348,29 @@ Item {
         cfg.microfono = o.clave
         motor.microfono = o.clave
         panel = ""
-        decir("Micrófono: " + o.texto)
+        if (enLinux && o.tipo === "celular" && hayCelularUsb()) {
+            probandoMicrofono = true
+            avisar("Conectando el micrófono del celular. Si el celular pregunta, aceptá la depuración USB")
+            motor.conectarMicrofono()
+        } else {
+            probandoMicrofono = false
+            decir("Micrófono: " + o.texto)
+        }
         if (monitoreando) tVerMicrofono.restart()
     }
     // Android puede no hacer caso: se mira cuál quedó abierto de verdad y, si es otro, se avisa
     Timer { id: tVerMicrofono; interval: 700; onTriggered: r.verMicrofono() }
     onMonitoreandoChanged: if (monitoreando) tVerMicrofono.restart()
-    onGrabandoChanged: if (grabando) tVerMicrofono.restart()
+    onGrabandoChanged: if (grabando) {
+        if (enLinux) try { accesibilidad.callar() } catch (e) {}      // el aviso de que se estaba conectando
+        tVerMicrofono.restart()
+    }
     function verMicrofono() {
         if (!hayMicrofonos() || (!monitoreando && !grabando)) return
         leerMicrofonos()
         let o = motor.microfonoEnUso()
         if (o.clave !== undefined && claveMicrofono !== "" && o.clave !== claveMicrofono)
-            avisar("Android está usando otro micrófono: " + o.texto, true)
+            avisar((enLinux ? "Se está usando otro micrófono: " : "Android está usando otro micrófono: ") + o.texto, true)
     }
 
     // ---------- Monitor de la voz ----------
@@ -2562,8 +2597,19 @@ Item {
                     onClick: r.elegirMicrofono(modelData)
                 }
             }
-            Etiqueta { visible: r.microfonos.length === 0; text: "Android no informó ningún micrófono." }
-            Etiqueta { text: "Los de auriculares Bluetooth no aparecen: Android los usa en modo llamada, y la música sonaría como por teléfono." }
+            Etiqueta { visible: r.microfonos.length === 0; text: r.enLinux ? "No se encontró ningún micrófono." : "Android no informó ningún micrófono." }
+            Etiqueta {
+                visible: r.enLinux && r.hayCelularUsb() && !r.microfonos.some(x => x.tipo === "celular")
+                text: "Para usar el micrófono de un celular: activá la Depuración USB en las Opciones de desarrollador, enchufalo a la PC con el cable y tocá Actualizar la lista."
+            }
+            Boton {
+                visible: r.enLinux && r.motor !== null && !r.hayCelularUsb()
+                width: parent.width
+                texto: "Usar el micrófono del celular por USB"
+                descripcion: "Descarga la versión nueva del plugin de audio"
+                onClick: { r.panel = ""; r.actualizarPlugin("1.15.0", "usar el micrófono del celular por USB") }
+            }
+            Etiqueta { visible: !r.enLinux; text: "Los de auriculares Bluetooth no aparecen: Android los usa en modo llamada, y la música sonaría como por teléfono." }
             Boton { width: parent.width; texto: "Actualizar la lista"; onClick: r.leerMicrofonos() }
             Boton { width: parent.width; texto: "Cerrar"; onClick: r.panel = "" }
         }

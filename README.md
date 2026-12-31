@@ -190,6 +190,22 @@ está conectado, se usa el del celular. Si Android abre otro igual, la app lo av
 no aparecen, porque Android los usa en modo llamada y la música sonaría como por teléfono. Hace falta el plugin de
 audio **1.10.0**.
 
+### En Runik Linux: el micrófono del celular por USB
+
+Si la PC no tiene micrófono, o la entrada está rota, se puede cantar en el **celular enchufado por USB**: la pista suena
+en la PC y la voz entra por el celular. No hace falta abrir nada en el celular. La voz la manda
+[scrcpy](https://github.com/Genymobile/scrcpy), sin comprimir.
+
+1. En el celular (Android 11 o más nuevo; en el 11, con la pantalla desbloqueada): **Opciones de desarrollador → Depuración USB**.
+2. Enchufarlo a la PC. En audio-mix, modo avanzado: **🎤 Micrófono → Celular por USB**.
+3. La primera vez, el celular pregunta si permite la depuración USB: aceptar, y marcar *Permitir siempre*.
+4. **Grabar**. La primera toma tarda unos segundos en empezar, mientras se conecta; las siguientes, no. Volver a tocar
+   Grabar mientras se conecta lo cancela.
+
+Sin elegir nada, si hay un celular enchufado con la depuración USB se usa ese. Si todos los clips quedan corridos lo
+mismo, se corrige con los milisegundos de **☰ → Ajustes**. Hacen falta el plugin de audio **1.15.0** y, en el
+sistema, los paquetes `scrcpy` y `android-tools`.
+
 ## Monitor de la voz
 
 **🎧 Monitor de la voz** hace que lo que entra por el micrófono salga por los auriculares, también mientras
