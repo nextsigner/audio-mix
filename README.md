@@ -59,6 +59,16 @@ queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuel
   escucharlo en wsrungui (hace falta wsrun **1.9**), y **Guardar en Descargas del celular**, si está enchufado.
   Ninguno de los dos reemplaza un archivo que ya exista: si el nombre está usado, le agrega un número.
 
+### Salir
+
+**☰ → Salir de audio-mix**, o **Escape**: cierra lo que esté abierto, de a un paso (si está grabando, primero deja de
+grabar), y al final pregunta si cerrar audio-mix y volver a Runik.
+
+### Voz en Runik Linux
+
+audio-mix dice en voz alta los avisos, las preguntas, las pantallas y el botón donde queda quieto el mouse (mientras
+suena la música, los botones no). Nunca habla mientras graba. Se apaga en **☰ → Voz**.
+
 ### Candado
 
 Cada audio tiene un **candado** chico arriba a la derecha de su rectángulo. Abierto (blanco), el audio se puede
@@ -122,6 +132,7 @@ Con la pantalla apaisada, los textos y los botones son la mitad de grandes que e
 
 | Teclas | Qué hacen |
 |---|---|
+| **Escape** | Vuelve un paso atrás; al final pregunta si salir de audio-mix |
 | **Espacio** | Reproducir y pausar, en cualquier pantalla (salvo al escribir en un campo) |
 | **←** **→** | Corren 500 ms el audio elegido, sea la pista o un clip |
 | **Shift + ←** **→** | Lo corren 100 ms |

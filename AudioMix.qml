@@ -81,6 +81,7 @@ Item {
         property string microfono: ""      // clave del micrófono elegido ("" = el del celular)
         property bool avanzado: true       // GUI avanzada (botón de arriba a la derecha o Ctrl+A): ms, monitor y micrófono
         property real volMonitor: 0.8
+        property bool voz: true            // Runik Linux: que audio-mix hable
         property bool soloClip: false      // en las opciones de un audio: escuchar solo ese, o todo
     }
     Settings {                          // lo ya cargado en wsrungui sirve también acá (solo se lee)
@@ -118,7 +119,15 @@ Item {
         avisoMalo = malo === true
         if (avisoMalo) console.log("audio-mix: " + t)
         borrarAviso.restart()
-        if (typeof accesibilidad !== "undefined") accesibilidad.anunciar(t)
+        hablar(t)
+    }
+    // En Runik Linux no hay TalkBack: lo dice la voz del sistema. En Android lo lee TalkBack, si está prendido.
+    function hablar(t) {
+        if (typeof accesibilidad === "undefined") return
+        if (!enLinux) { accesibilidad.anunciar(t); return }
+        t = t.replace(/\u2212/g, "menos ").replace(/[\u2190-\u2bff\ufe0f\ud800-\udfff]/g, " ").replace(/^[\s:]+/, "")     // sin los símbolos de los botones
+        if (t === "") return
+        if (cfg.voz && !grabando && !esperandoMicrofono) accesibilidad.decir(t)      // grabando no: entraría por el micrófono
     }
 
     // Lo muestra arriba y lo dice en voz alta, aunque TalkBack esté apagado
@@ -126,7 +135,7 @@ Item {
         aviso = t
         avisoMalo = false
         borrarAviso.restart()
-        if (typeof accesibilidad === "undefined") return
+        if (typeof accesibilidad === "undefined" || (enLinux && (!cfg.voz || grabando))) return
         if (typeof accesibilidad.decir === "function") accesibilidad.decir(t); else accesibilidad.anunciar(t)
     }
 
@@ -1392,7 +1401,7 @@ Item {
     function volumenMonitor(d) {
         cfg.volMonitor = Math.round(Math.max(0, Math.min(2, cfg.volMonitor + d)) * 10) / 10
         if (monitoreando) motor.volumenMonitor = cfg.volMonitor
-        if (typeof accesibilidad !== "undefined") accesibilidad.anunciar("Monitor " + Math.round(cfg.volMonitor * 100) + "%")
+        if (typeof accesibilidad !== "undefined") r.hablar("Monitor " + Math.round(cfg.volMonitor * 100) + "%")
     }
     function moverMarcador(ms) { irA(Math.min(pos + ms, motor.duracion)) }
     // Espacio: reproducir y pausar en cualquier pantalla, salvo al escribir en un campo
@@ -1408,7 +1417,10 @@ Item {
     // Las preguntas se contestan con Enter (el botón marcado) o Escape; las flechas cambian el botón marcado
     property int marcada: 0             // 0 = primer botón, 1 = segundo (si hay), el último = No / Cancelar
     readonly property var respuestas: pregunta ? (pregunta.boton2 !== undefined ? [true, 2, false] : [true, false]) : []
-    onPreguntaChanged: marcada = 0
+    onPreguntaChanged: {
+        marcada = 0
+        if (pregunta && enLinux) hablar(pregunta.texto + " Enter: " + pregunta.boton + ". Escape: " + (pregunta.boton2 !== undefined ? "Cancelar" : "No"))
+    }
     function marcar(d) {
         if (!pregunta) return
         marcada = (marcada + d + respuestas.length) % respuestas.length
@@ -1422,6 +1434,8 @@ Item {
     Tecla { sequence: "Return"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(r.respuestas[r.marcada]) }
     Tecla { sequence: "Enter"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(r.respuestas[r.marcada]) }
     Tecla { sequence: "Escape"; autoRepeat: false; enabled: r.pregunta !== null; onApretada: r.contestar(false) }
+    // Escape retrocede de a un paso. Al final, pregunta si cerrar
+    Tecla { sequence: "Escape"; autoRepeat: false; enabled: r.pregunta === null; onApretada: r.pedirSalir(true) }
     // si: true = el primer botón, 2 = el segundo (si hay), false = no
     function contestar(si) {
         let p = pregunta
@@ -1739,6 +1753,8 @@ Item {
         pedirLista("/mix/audios", "audiosPc")
     }
     onPanelChanged: {
+        if (enLinux && panel !== "") hablar(({ proyecto: "Menú del proyecto", nuevo: "Proyecto nuevo. Escribí el nombre", abrir: "Abrir proyecto", audios: "Audios", ajustes: "Ajustes",
+                                               nombre: "Cambiar el nombre", track: "Crear track", microfono: "Elegir el micrófono" })[panel] || "")
         r.forceActiveFocus()            // que un campo ya cerrado no se quede con las teclas
         if (panel !== "audios") pararPrevia()
         alCambiarPanel()
@@ -1823,19 +1839,26 @@ Item {
     // Atrás: cierra lo que esté abierto; al salir no se pierde nada
     // Android a veces convierte el clic derecho del mouse en Atrás: ese no cuenta
     property real ultimoDerecho: 0
-    function pedirSalir() {
-        if (Date.now() - ultimoDerecho < 600) return
+    function preguntarSalir() {
+        pregunta = { texto: "¿Cerrar audio-mix y volver a Runik? El proyecto queda guardado.", boton: "Cerrar audio-mix", si: () => r.salir() }
+    }
+    function salir() {
+        if (grabando) motor.detener()
+        guardarLocal()
+        try { accesibilidad.callar() } catch (e) {}
+        salirConfirmado()
+    }
+    function pedirSalir(preguntar) {    // preguntar: con Escape. El Atrás de Android sale directamente
+        if (preguntar !== true && Date.now() - ultimoDerecho < 600) return
+        if ((preguntar === true || enLinux) && !pregunta && (grabando || esperandoMicrofono)) { grabarODetener(); return }
         if (pregunta) pregunta = null
         else if (opciones !== 0) opciones = 0
         else if (panel === "subir") panel = "audios"
         else if (panel !== "") panel = ""
         else if (mezcla !== "") mezcla = ""
         else if (elegida !== 0) elegir(0)
-        else {
-            if (grabando) motor.detener()
-            guardarLocal()
-            salirConfirmado()
-        }
+        else if (preguntar === true || enLinux) preguntarSalir()
+        else salir()
     }
     function orientacion(o) {
         if (typeof dispositivo !== "undefined" && typeof dispositivo.orientacion === "function") dispositivo.orientacion(o)
@@ -2642,6 +2665,9 @@ Item {
             Boton { width: parent.width; texto: "Audios"; onClick: r.abrirAudios() }
             Boton { width: parent.width; texto: "Exportar la demo"; descripcion: "Guarda la mezcla de todas las pistas"; enabled: !r.exportando; onClick: r.exportar(false) }
             Boton { width: parent.width; texto: "Ajustes"; onClick: r.panel = "ajustes" }
+            Boton { visible: r.enLinux; width: parent.width; texto: "Voz: " + (cfg.voz ? "sí" : "no"); descripcion: "Que audio-mix diga los avisos y los botones"
+                    onClick: { if (cfg.voz) { cfg.voz = false; accesibilidad.callar() } else { cfg.voz = true; r.hablar("Voz prendida") } } }
+            Boton { width: parent.width; rojo: true; texto: "Salir de audio-mix"; onClick: { r.panel = ""; r.preguntarSalir() } }
             Boton { width: parent.width; texto: "Cerrar"; onClick: r.panel = "" }
         }
     }
@@ -2917,7 +2943,13 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             Accessible.ignored: true
         }
-        MouseArea { id: ma; anchors.fill: parent; onClicked: b.click() }
+        MouseArea {
+            id: ma; anchors.fill: parent; hoverEnabled: r.enLinux
+            onClicked: { leer.stop(); b.click() }
+            onContainsMouseChanged: if (r.enLinux) { if (containsMouse) leer.restart(); else leer.stop() }
+        }
+        // Runik Linux: con el mouse quieto sobre un botón, lo dice. Mientras suena la música, no
+        Timer { id: leer; interval: 450; onTriggered: if (!r.sonando && !r.oyendo) r.hablar(b.Accessible.name) }
         Accessible.role: Accessible.Button
         Accessible.name: b.texto + (b.descripcion !== "" && b.descripcion !== b.texto ? ": " + b.descripcion : "")
         Accessible.onPressAction: if (b.enabled) b.click()
