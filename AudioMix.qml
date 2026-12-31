@@ -100,6 +100,12 @@ Item {
         internet: cfg.internet
         clave: r.claveEnUso
     }
+    Celular {                           // Runik Linux: Descargas del celular enchufado por USB
+        id: usb
+        temporal: String(u.getPath(2)) + "/audio-mix-adb.txt"
+        preferido: cfg.microfono.indexOf("celular:") === 0 ? cfg.microfono.slice(8) : ""
+        bytesDe: ruta => u.fileExist(ruta) && r.red ? r.red.bytes(ruta) : -1
+    }
 
     readonly property string raiz: String(u.getPath(3)) + "/audio-mix"
     readonly property string carpetaAudios: raiz + "/audios"
@@ -209,6 +215,7 @@ Item {
         function onExportada(archivo, ok) {
             r.exportando = false
             if (!ok) { r.avisar(r.mezclaMp3 ? "No se pudo crear el track" : "No se pudo exportar la mezcla", true); return }
+            r.mezcla = ""               // aunque sea el mismo archivo, hay que enviarlo de nuevo
             r.mezcla = archivo
             r.decir(r.mezclaMp3 ? "Track creado" : "Mezcla guardada")
         }
@@ -1644,6 +1651,88 @@ Item {
         if (!u.fileExist(carpetaAudios + "/" + nombre)) u.cpFile(ruta, carpetaAudios + "/" + nombre)
     }
 
+    // ---------- Runik Linux: Descargas del celular por USB ----------
+    property var audiosUsb: []
+    property bool leyendoUsb: false
+    property string errorUsb: ""
+    property string trayendo: ""        // ruta en el celular del que se está trayendo
+    property real parteUsb: 0
+    property var traidos: ({})          // ruta en el celular|bytes|fecha -> copia en esta PC
+    function claveUsb(a) { return a.remota + "|" + a.bytes + "|" + a.fecha }
+    function leerUsb() {
+        if (leyendoUsb) return
+        leyendoUsb = true
+        errorUsb = ""
+        usb.listar(function (ok, L, error) {
+            r.leyendoUsb = false
+            r.audiosUsb = L
+            r.errorUsb = ok ? "" : error
+        })
+    }
+    function rutaUsb(a) {
+        let x = a && a.remota ? traidos[claveUsb(a)] : undefined
+        return x && u.fileExist(x) ? x : ""
+    }
+    function traerUsb(a, usar) {        // usar(ruta), con la copia ya en esta PC
+        let ya = rutaUsb(a)
+        if (ya !== "") { usar(ya); return }
+        if (trayendo !== "") return
+        if (!u.folderExist(carpetaAudios) && !u.mkdir(carpetaAudios)) { avisar("No se pudo crear la carpeta de audios", true); return }
+        let ext = /\.[^.]+$/.exec(a.nombre)[0].toLowerCase()
+        let base = limpiarNombre(sinExtension(a.nombre)) || "audio"
+        let ruta = carpetaAudios + "/" + base + ext
+        for (let i = 2; u.fileExist(ruta); i++) ruta = carpetaAudios + "/" + base + " " + i + ext
+        trayendo = a.remota
+        parteUsb = 0
+        usb.traer(a, ruta, function (ok, error) {
+            r.trayendo = ""
+            if (!ok) { r.avisar("No se pudo traer del celular: " + error, true); return }
+            let t = Object.assign({}, r.traidos)
+            t[r.claveUsb(a)] = ruta
+            r.traidos = t
+            r.leerCelular()
+            if (r.panel === "audios" && pAudios.pestana === 2) usar(ruta)
+        }, b => r.parteUsb = a.bytes > 0 ? b / a.bytes : 0)
+    }
+
+    // ---------- Runik Linux: qué hacer con el audio creado ----------
+    property string enviando: ""        // "", "wsrun" o "celular"
+    property string textoEnvio: ""
+    property string enWsrun: ""         // nombre con el que quedó
+    property string enCelular: ""
+    onMezclaChanged: {
+        enWsrun = ""
+        enCelular = ""
+        if (mezcla !== "" && enLinux) usb.buscar(function () {})
+    }
+    function enviarAWsrun() {
+        if (enviando !== "" || mezcla === "") return
+        let ruta = mezcla
+        enviando = "wsrun"
+        textoEnvio = "Conectando…"
+        pc.pedir("PUT", "/mix/descarga/" + ruta.slice(ruta.lastIndexOf("/") + 1), { subir: ruta, avance: p => r.textoEnvio = "Enviando " + Math.round(p * 100) + "%" },
+            function (ok, d, error) {
+                r.enviando = ""
+                if (!ok || !d) {
+                    r.avisar(error === "No existe" ? "Falta actualizar wsrun a la versión 1.9" : "No se pudo enviar a wsrun: " + (error || "no respondió bien"), true)
+                    return
+                }
+                if (r.mezcla === ruta) r.enWsrun = d.nombre
+                r.decir("Enviado a wsrun. Ya se puede escuchar en wsrungui")
+            })
+    }
+    function guardarEnCelular() {
+        if (enviando !== "" || mezcla === "") return
+        let ruta = mezcla
+        enviando = "celular"
+        usb.guardar(ruta, function (ok, nombre, error) {
+            r.enviando = ""
+            if (!ok) { r.avisar("No se pudo guardar en el celular: " + error, true); return }
+            if (r.mezcla === ruta) r.enCelular = nombre
+            r.decir("Guardado en las Descargas del celular")
+        })
+    }
+
     function abrirAudios() {
         panel = "audios"
         leerCelular()
@@ -1657,6 +1746,7 @@ Item {
     function alCambiarPanel() {
         if (panel === "audios") {
             leerCelular()
+            if (pAudios.pestana === 2) leerUsb()
             if (audiosPc.length === 0 && !pidiendo) pedirLista("/mix/audios", "audiosPc")
         } else if (panel === "subir") {
             leerDescargas()
@@ -2573,9 +2663,28 @@ Item {
         Column {
             width: parent.width
             spacing: r.m
-            Etiqueta { text: /\.mp3$/i.test(r.mezcla) ? "✔ Track creado (mp3). Quedó en el celular:" : "La demo se guardó en el celular:"; color: r.cVerde }
+            Etiqueta { text: /\.mp3$/i.test(r.mezcla) ? "✔ Track creado (mp3). Quedó en " + (r.enLinux ? "esta PC:" : "el celular:") : "La demo se guardó en " + (r.enLinux ? "esta PC:" : "el celular:"); color: r.cVerde }
             Etiqueta { text: r.mezcla; color: r.cAmarillo }
-            Boton { width: parent.width; propio: true; texto: "Compartir"; onClick: r.compartirMezcla() }
+            Boton { visible: !r.enLinux; width: parent.width; propio: true; texto: "Compartir"; onClick: r.compartirMezcla() }
+            Boton {
+                visible: r.enLinux
+                width: parent.width; propio: true
+                enabled: r.enviando === "" && r.enWsrun === ""
+                texto: r.enviando === "wsrun" ? r.textoEnvio : r.enWsrun !== "" ? "✔ Enviado a wsrun" : "Enviar a wsrun"
+                descripcion: "Para escucharlo en wsrungui desde el celular"
+                onClick: r.enviarAWsrun()
+            }
+            Boton {
+                visible: r.enLinux && usb.conectado
+                width: parent.width; propio: true
+                enabled: r.enviando === "" && r.enCelular === ""
+                texto: r.enviando === "celular" ? "Guardando…" : r.enCelular !== "" ? "✔ Guardado en el celular" : "Guardar en Descargas del celular"
+                descripcion: usb.modelo
+                onClick: r.guardarEnCelular()
+            }
+            Etiqueta { visible: r.enLinux && !usb.conectado && !usb.ocupado; text: "Para guardarlo en el celular: " + usb.error }
+            Boton { visible: r.enLinux && !usb.conectado; width: parent.width; enabled: !usb.ocupado; texto: usb.ocupado ? "Buscando el celular…" : "Buscar el celular"; onClick: usb.buscar(function () {}) }
+            Etiqueta { visible: r.enLinux && r.aviso !== "" && r.avisoMalo; text: r.aviso; color: r.cRojo }
             Boton { width: parent.width; texto: "Cerrar"; onClick: r.mezcla = "" }
         }
     }
@@ -2674,18 +2783,22 @@ Item {
     }
     Pantalla {
         id: pAudios
-        botonArriba: pestana === 0 ? (r.subiendo !== "" ? r.textoSubida : "⬆ Subir uno de Descargas") : ""
-        onArriba: r.panel = "subir"
+        botonArriba: r.enLinux ? (pestana === 2 ? (r.leyendoUsb ? "Buscando en el celular…" : "Actualizar la lista") : "") : pestana === 0 ? (r.subiendo !== "" ? r.textoSubida : "⬆ Subir uno de Descargas") : ""
+        onArriba: if (r.enLinux) r.leerUsb(); else r.panel = "subir"
         visible: r.panel === "audios"
         titulo: "Audios"
-        pestanas: ["En la PC", "En el celular"]
-        textoVacio: pestana === 1 ? "No hay audios mp3, wav u ogg en el celular."
+        pestanas: r.enLinux ? ["En wsrun", "En esta PC", "Descargas del celular"] : ["En la PC", "En el celular"]
+        textoVacio: pestana === 2 ? (r.leyendoUsb ? "Buscando en el celular…" : r.errorUsb !== "" ? r.errorUsb : "No hay audios mp3, wav u ogg en las Descargas del celular.")
+                    : pestana === 1 && r.enLinux ? "No hay audios mp3, wav u ogg en esta PC."
+                    : pestana === 1 ? "No hay audios mp3, wav u ogg en el celular."
                     : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay audios en la PC."
-        modelo: pestana === 0 ? r.audiosPc : r.audiosCel
-        onPestanaChanged: if (visible) { r.pararPrevia(); r.leerCelular(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
+        modelo: pestana === 0 ? r.audiosPc : pestana === 2 ? r.audiosUsb : r.audiosCel
+        onPestanaChanged: if (visible) { r.pararPrevia(); r.leerCelular(); if (pestana === 2) r.leerUsb(); if (pestana === 0) r.pedirLista("/mix/audios", "audiosPc") }
         fila: Rectangle {
             id: fa
-            readonly property string ruta: pAudios.pestana === 1 ? (modelData.ruta || "") : (r.audiosCel, r.rutaBajado(modelData.nombre))
+            readonly property bool deUsb: modelData.remota !== undefined
+            readonly property bool trayendo: deUsb && r.trayendo === modelData.remota
+            readonly property string ruta: deUsb ? (r.traidos, r.rutaUsb(modelData)) : pAudios.pestana === 1 ? (modelData.ruta || "") : (r.audiosCel, r.rutaBajado(modelData.nombre))
             readonly property bool oida: ruta !== "" && ruta === r.oidaRuta
             readonly property bool bajando: pAudios.pestana === 0 && r.bajandoAudio === modelData.nombre
             width: ListView.view ? ListView.view.width : 100
@@ -2696,7 +2809,7 @@ Item {
                 x: r.m; y: r.m
                 width: parent.width - r.m * 2
                 spacing: r.m
-                Etiqueta { text: r.sinExtension(modelData.nombre); wrapMode: Text.Wrap }
+                Etiqueta { text: r.sinExtension(modelData.nombre) + (modelData.subcarpeta ? "  (" + modelData.subcarpeta + ")" : ""); wrapMode: Text.Wrap }
                 Row {
                     width: parent.width
                     spacing: r.m
@@ -2704,26 +2817,27 @@ Item {
                     Boton {
                         width: parent.width - (fa.oida ? bAtras.width + bAdelante.width + r.m * 2 : 0)
                         propio: fa.oida
-                        enabled: !r.grabando && (fa.ruta !== "" || r.bajandoAudio === "") && !(fa.oida && r.oidoLeyendo)
+                        enabled: !r.grabando && (fa.ruta !== "" || (fa.deUsb ? r.trayendo === "" : r.bajandoAudio === "")) && !(fa.oida && r.oidoLeyendo)
                         texto: fa.oida ? (r.oidoLeyendo ? "Cargando…" : (r.oyendo ? "⏸ " : "▶ ") + r.mmss(r.oido.posicion) + " / " + r.mmss(r.oido.duracion))
-                               : "▶ Escuchar"
+                               : fa.trayendo ? "Trayendo " + Math.round(r.parteUsb * 100) + "%" : "▶ Escuchar"
                         descripcion: (fa.oida ? (r.oyendo ? "Pausar " : "Seguir ") : "") + r.sinExtension(modelData.nombre)
-                        onClick: if (fa.ruta !== "") r.previa(fa.ruta); else r.bajarAudio(modelData.nombre, true)
+                        onClick: if (fa.ruta !== "") r.previa(fa.ruta); else if (fa.deUsb) r.traerUsb(modelData, x => r.previa(x)); else r.bajarAudio(modelData.nombre, true)
                     }
                     Boton { id: bAdelante; visible: fa.oida; texto: "+10 s"; descripcion: "Adelante 10 segundos"; enabled: !r.oidoLeyendo; onClick: r.saltarPrevia(10000) }
                 }
                 Row {
-                    visible: fa.ruta !== ""
+                    visible: fa.ruta !== "" || fa.deUsb
+                    enabled: fa.ruta !== "" || r.trayendo === ""
                     width: parent.width
                     spacing: r.m
-                    Boton { width: (parent.width - r.m) / 2; propio: true; texto: "Usar de pista"; descripcion: r.sinExtension(modelData.nombre); onClick: r.usarComoPista(fa.ruta) }
-                    Boton { width: (parent.width - r.m) / 2; texto: "Poner de clip"; descripcion: "En " + r.mmss(r.pos) + ": " + r.sinExtension(modelData.nombre); onClick: r.usarAudio(fa.ruta, false) }
+                    Boton { width: (parent.width - r.m) / 2; propio: true; texto: "Usar de pista"; descripcion: r.sinExtension(modelData.nombre); onClick: if (fa.deUsb) r.traerUsb(modelData, x => r.usarComoPista(x)); else r.usarComoPista(fa.ruta) }
+                    Boton { width: (parent.width - r.m) / 2; texto: "Poner de clip"; descripcion: "En " + r.mmss(r.pos) + ": " + r.sinExtension(modelData.nombre); onClick: if (fa.deUsb) r.traerUsb(modelData, x => r.usarAudio(x, false)); else r.usarAudio(fa.ruta, false) }
                 }
                 Boton {
-                    visible: fa.ruta === ""
+                    visible: fa.ruta === "" && !fa.deUsb
                     width: parent.width
                     enabled: r.bajandoAudio === ""
-                    texto: fa.bajando ? "Bajando " + Math.round(r.parteAudio * 100) + "%" : "⬇ Bajar al celular"
+                    texto: fa.bajando ? "Bajando " + Math.round(r.parteAudio * 100) + "%" : (r.enLinux ? "⬇ Bajar a esta PC" : "⬇ Bajar al celular")
                     descripcion: r.sinExtension(modelData.nombre)
                     onClick: r.bajarAudio(modelData.nombre, false)
                 }
@@ -2740,9 +2854,9 @@ Item {
         id: pAbrir
         visible: r.panel === "abrir"
         titulo: "Abrir proyecto"
-        pestanas: ["En el celular", "En la PC"]
+        pestanas: r.enLinux ? ["En esta PC", "En wsrun"] : ["En el celular", "En la PC"]
         modelo: pestana === 0 ? r.proyectosCel.map(n => ({ nombre: n })) : r.proyectosPc
-        textoVacio: pestana === 0 ? "No hay proyectos en el celular."
+        textoVacio: pestana === 0 ? (r.enLinux ? "No hay proyectos en esta PC." : "No hay proyectos en el celular.")
                     : r.pidiendo ? "Conectando con la PC…" : r.errorLista !== "" ? r.errorLista : "No hay proyectos en la PC."
         fila: Boton {
             width: ListView.view ? ListView.view.width : 100
@@ -2911,7 +3025,7 @@ Item {
                 spacing: r.m
                 Repeater {
                     model: pn.pestanas
-                    Boton { width: (c2.width - r.m) / 2; texto: modelData; propio: pn.pestana === index; onClick: pn.pestana = index }
+                    Boton { width: (c2.width - r.m * (pn.pestanas.length - 1)) / pn.pestanas.length; texto: modelData; propio: pn.pestana === index; onClick: pn.pestana = index }
                 }
             }
             Item {

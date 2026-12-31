@@ -50,6 +50,15 @@ de lugar (la pista queda siempre arriba), **cambiarle el nombre**, **mostrarlo s
 y angosto: rojo para la pista y de otro color para cada clip) y eliminarlo del proyecto. El nombre puesto a mano
 queda fijo, también al cambiar el audio de la pista; si se lo deja vacío, vuelve el automático.
 
+### En Runik Linux: el celular por USB y wsrun
+
+- **Audios → Descargas del celular** muestra los mp3, wav y ogg de la carpeta Descargas (y sus subcarpetas) de un
+  celular enchufado por USB con la **Depuración USB** activada. **Escuchar**, **Usar de pista** y **Poner de clip**
+  lo copian a la PC; en el celular no se cambia nada.
+- Al terminar **Crear track** o **Exportar la demo**, en vez de Compartir ofrece **Enviar a wsrun**, para
+  escucharlo en wsrungui (hace falta wsrun **1.9**), y **Guardar en Descargas del celular**, si está enchufado.
+  Ninguno de los dos reemplaza un archivo que ya exista: si el nombre está usado, le agrega un número.
+
 ### Candado
 
 Cada audio tiene un **candado** chico arriba a la derecha de su rectángulo. Abierto (blanco), el audio se puede
